@@ -38,6 +38,7 @@ from app.scripts.demo_cast import (
     FLAGSHIP_ADOPTER_EMAIL,
     SEED_SOURCE,
 )
+from app.scripts.pet_photo_pool import assign_photos, attribution_for, photo_for
 from app.scripts.seed_pets import RAW_PET_RECORDS
 from app.services.auth import hash_password
 from app.services.compatibility import compute_heuristic_compatibility
@@ -293,6 +294,13 @@ def build_demo_pets(rng: random.Random, now: datetime = REFERENCE_NOW) -> Tuple[
         if "hypoallergenic" not in p or p["hypoallergenic"] is None:
             p["hypoallergenic"] = (p.get("shedding_level") == "low")
         p["embedding_pending"] = not bool(p.get("embedding") and len(p["embedding"]) == VECTOR_DIMENSION)
+        # Re-point the legacy photos too: several of the hand-written records
+        # carried an image of a different breed and size (a floral painting for
+        # an Australian Cattle Dog, a Corgi for a Siberian Husky).
+        photo = photo_for(p["species"], p["size"], p.get("breed"), index=idx)
+        if photo is not None:
+            p["photo_url"] = photo["url"]
+            p["photo_attribution"] = attribution_for(photo)
         # Keep existing 36 pets tagged with seed_pets_v1 so --reset-demo never deletes them
         p.setdefault("seed_source", "seed_pets_v1")
         rehomed.append(p)
@@ -492,10 +500,29 @@ def build_demo_pets(rng: random.Random, now: datetime = REFERENCE_NOW) -> Tuple[
             listed_at=listed_at,
             updated_at=updated_at,
         )
-        photo_pool = dog_photos if species == "dog" else cat_photos
-        if photo_pool:
-            pet_doc["photo_url"] = photo_pool[i % len(photo_pool)]
+        # Photos must match the pet's species, size and breed. Rotating the old
+        # species-wide pool put a Yorkie's picture on a 72 lb Labrador.
+        photo = photo_for(species, sp["size"], breed)
+        if photo is None:
+            # Curated pool has no entry for this combination; fall back to the
+            # legacy species pool so a pet is never left without an image.
+            legacy_pool = dog_photos if species == "dog" else cat_photos
+            if legacy_pool:
+                pet_doc["photo_url"] = legacy_pool[i % len(legacy_pool)]
+        else:
+            pet_doc["photo_url"] = photo["url"]
+            pet_doc["photo_attribution"] = attribution_for(photo)
         new_pets.append(pet_doc)
+
+    # Spread each breed's photos across that breed's pets so a breed with many
+    # listings does not repeat one picture. Runs over both groups so the
+    # rehomed and new pets share the same rotation.
+    assigned = assign_photos(rehomed + new_pets)
+    for pet in rehomed + new_pets:
+        photo = assigned.get(str(pet["_id"]))
+        if photo is not None:
+            pet["photo_url"] = photo["url"]
+            pet["photo_attribution"] = attribution_for(photo)
 
     return rehomed, new_pets
 
