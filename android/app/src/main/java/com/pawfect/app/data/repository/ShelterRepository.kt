@@ -18,6 +18,10 @@ class ShelterRepository @Inject constructor(
         api.getPetOptions()
     }
 
+    suspend fun getDistricts(): Result<List<String>> = runCatching {
+        api.getDistricts().districts.ifEmpty { DEFAULT_SERVICE_DISTRICTS }
+    }
+
     suspend fun signUp(request: ShelterSignupRequestDto): Result<ShelterAuthResponseDto> = runCatching {
         val response = api.shelterSignUp(request)
         shelterSessionManager.saveSession(response)

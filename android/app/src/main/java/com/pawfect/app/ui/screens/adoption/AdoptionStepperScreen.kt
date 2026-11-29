@@ -26,6 +26,7 @@ import com.pawfect.app.ui.components.AdoptionStep
 import com.pawfect.app.ui.components.AdoptionStepperBar
 import com.pawfect.app.ui.components.PawLogo
 import com.pawfect.app.ui.components.PawTag
+import com.pawfect.app.ui.components.ShelterApprovalDetailsCard
 import com.pawfect.app.ui.viewmodel.AdoptionViewModel
 
 /**
@@ -197,10 +198,23 @@ fun AdoptionStepperScreen(
                         }
 
                         Spacer(modifier = Modifier.height(12.dp))
+                        val stageLabel = when (stage) {
+                            "adopt" -> "Approved"
+                            "review" -> "In review"
+                            "apply" -> "Submitted"
+                            "rejected" -> "Not selected"
+                            else -> uiState.applicationResult?.stageStatus?.replaceFirstChar { it.uppercase() } ?: "Submitted"
+                        }
                         Text(
-                            "Current stage: ${uiState.applicationResult?.stageStatus?.replaceFirstChar { it.uppercase() } ?: "Submitted"}",
+                            "Current stage: $stageLabel",
                             style = MaterialTheme.typography.bodyMedium
                         )
+                        if (stage == "adopt") {
+                            uiState.applicationResult?.let { approvedApp ->
+                                Spacer(modifier = Modifier.height(14.dp))
+                                ShelterApprovalDetailsCard(application = approvedApp)
+                            }
+                        }
                         TextButton(
                             onClick = viewModel::refreshApplicationStatus,
                             enabled = !uiState.isRefreshingStatus

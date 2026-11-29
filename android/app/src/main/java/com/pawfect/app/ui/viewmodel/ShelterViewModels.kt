@@ -3,6 +3,7 @@ package com.pawfect.app.ui.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.pawfect.app.data.model.*
+import com.pawfect.app.data.repository.DEFAULT_SERVICE_DISTRICTS
 import com.pawfect.app.data.repository.ShelterRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -16,6 +17,7 @@ import javax.inject.Inject
 
 data class ShelterAuthUiState(
     val isLoading: Boolean = false,
+    val districts: List<String> = DEFAULT_SERVICE_DISTRICTS,
     val error: String? = null,
     val isSuccess: Boolean = false
 )
@@ -26,6 +28,14 @@ class ShelterAuthViewModel @Inject constructor(
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(ShelterAuthUiState())
     val uiState: StateFlow<ShelterAuthUiState> = _uiState.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            repo.getDistricts().onSuccess { list ->
+                _uiState.update { it.copy(districts = list) }
+            }
+        }
+    }
 
     fun login(email: String, password: String) {
         viewModelScope.launch {
@@ -286,6 +296,7 @@ data class ShelterProfileUiState(
     val isLoading: Boolean = true,
     val isSaving: Boolean = false,
     val shelter: ShelterDto? = null,
+    val districts: List<String> = DEFAULT_SERVICE_DISTRICTS,
     val savedBanner: Boolean = false,
     val error: String? = null
 )
@@ -302,6 +313,9 @@ class ShelterProfileViewModel @Inject constructor(
     fun load() {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, error = null) }
+            repo.getDistricts().onSuccess { list ->
+                _uiState.update { it.copy(districts = list) }
+            }
             repo.getMyShelter()
                 .onSuccess { s -> _uiState.update { it.copy(isLoading = false, shelter = s) } }
                 .onFailure { e -> _uiState.update { it.copy(isLoading = false, error = e.message) } }

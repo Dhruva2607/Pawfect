@@ -14,6 +14,7 @@ from app.database.connection import get_async_db
 from app.models.user_profile import UserProfile
 from app.models.pet import Pet, PetResponse
 from app.services.adopter_auth import get_current_adopter, require_self
+from app.services.districts import normalize_district
 
 router = APIRouter(prefix="/users", tags=["Users"])
 
@@ -39,6 +40,7 @@ class AuthRequest(BaseModel):
     has_children: Optional[bool] = True
     has_other_pets: Optional[bool] = False
     energy_budget: Optional[int] = 3
+    district: Optional[str] = None
 
 
 class AuthResponse(BaseModel):
@@ -50,6 +52,7 @@ class AuthResponse(BaseModel):
     has_children: Optional[bool] = None
     has_other_pets: Optional[bool] = None
     energy_budget: Optional[int] = None
+    district: Optional[str] = None
     saved_pets: List[str] = []
 
 
@@ -61,6 +64,7 @@ class UserProfileUpdateRequest(BaseModel):
     has_children: Optional[bool] = None
     has_other_pets: Optional[bool] = None
     energy_budget: Optional[int] = Field(None, ge=1, le=5)
+    district: Optional[str] = None
 
 
 class ShelterProfileResponse(BaseModel):
@@ -69,6 +73,7 @@ class ShelterProfileResponse(BaseModel):
     housing_summary: str
     household_summary: str
     activity_summary: str
+    district_summary: Optional[str] = None
     shelter_notes: List[str] = Field(default_factory=list)
     generated_at: str
 
@@ -112,6 +117,7 @@ async def user_login(req: AuthRequest):
         has_children=user_doc.get("has_children", True),
         has_other_pets=user_doc.get("has_other_pets", False),
         energy_budget=user_doc.get("energy_budget", 3),
+        district=user_doc.get("district"),
         saved_pets=user_doc.get("saved_pets", [])
     )
 
@@ -120,6 +126,15 @@ async def user_login(req: AuthRequest):
 async def user_signup(req: AuthRequest):
     db = get_async_db()
     normalized_email = req.email.strip().lower()
+    district_norm = None
+    if req.district is not None and req.district.strip():
+        district_norm = normalize_district(req.district)
+        if not district_norm:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=f"Unsupported district '{req.district}'. Please select a district from the list.",
+            )
+
     existing = await db["user_profiles"].find_one({"email": normalized_email})
     user_id = existing["_id"] if existing else _user_id_for_email(normalized_email)
     profile = UserProfile(
@@ -130,6 +145,7 @@ async def user_signup(req: AuthRequest):
         has_children=req.has_children if req.has_children is not None else True,
         has_other_pets=req.has_other_pets if req.has_other_pets is not None else False,
         energy_budget=req.energy_budget or 3,
+        district=district_norm,
         saved_pets=existing.get("saved_pets", []) if existing else []
     )
     await db["user_profiles"].update_one(
@@ -146,6 +162,7 @@ async def user_signup(req: AuthRequest):
         has_children=profile.has_children,
         has_other_pets=profile.has_other_pets,
         energy_budget=profile.energy_budget,
+        district=profile.district,
         saved_pets=profile.saved_pets
     )
 
@@ -176,6 +193,18 @@ async def update_user_profile(
     await _get_or_create_user(id)
 
     update_dict = updates.model_dump(exclude_none=True)
+    if "district" in update_dict:
+        raw_district = update_dict["district"]
+        if not raw_district or not raw_district.strip():
+            update_dict.pop("district")
+        else:
+            district_norm = normalize_district(raw_district)
+            if not district_norm:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail=f"Unsupported district '{raw_district}'. Please select a district from the list.",
+                )
+            update_dict["district"] = district_norm
     update_dict["updated_at"] = datetime.now(timezone.utc)
 
     await db["user_profiles"].update_one(
@@ -201,6 +230,7 @@ async def generate_shelter_profile(id: str, current_user_id: str = Depends(get_c
     has_children = bool(user_doc.get("has_children", False))
     has_other_pets = bool(user_doc.get("has_other_pets", False))
     energy = int(user_doc.get("energy_budget") or 3)
+    district = user_doc.get("district")
     adopter_name = user_doc.get("name") or "PawFect Adopter"
 
     housing_label = "House with yard" if "yard" in housing else "Apartment"
@@ -227,6 +257,8 @@ async def generate_shelter_profile(id: str, current_user_id: str = Depends(get_c
         f"Household fit: {household_summary}",
         f"Daily activity capacity: {activity_summary}",
     ]
+    if district:
+        shelter_notes.append(f"Nearest district: {district}")
     if has_children:
         shelter_notes.append("Prioritize kid-friendly companions")
     if has_other_pets:
@@ -239,6 +271,7 @@ async def generate_shelter_profile(id: str, current_user_id: str = Depends(get_c
         "housing_summary": housing_label,
         "household_summary": household_summary,
         "activity_summary": activity_summary,
+        "district_summary": district,
         "shelter_notes": shelter_notes,
         "generated_at": now.isoformat(),
     }

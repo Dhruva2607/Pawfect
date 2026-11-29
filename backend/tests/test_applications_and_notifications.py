@@ -320,6 +320,28 @@ def test_stage_transitions_and_adopt_auto_declines_other_applicants(monkeypatch)
         ).json()
         assert arjun_status["stage_status"] == "rejected"
 
+        # Priya received an approval notification saying "approved" (not "adopted") with shelter details
+        priya_notifs = client.get(
+            "/api/v1/notifications", headers=adopter_headers("user_priya")
+        ).json()
+        approval_notifs = [n for n in priya_notifs if "Approved" in n["title"]]
+        assert len(approval_notifs) == 1
+        assert "approved" in approval_notifs[0]["message"].lower()
+        assert "adopted" not in approval_notifs[0]["message"].lower()
+        assert "thank you" in approval_notifs[0]["message"].lower()
+        assert "+91-9000000000" in approval_notifs[0]["message"]
+        assert "10 Main St" in approval_notifs[0]["message"]
+
+        # Priya's /adoptions/mine includes shelter location, hours, phone & thank_you_message
+        priya_apps = client.get(
+            "/api/v1/adoptions/mine", headers=adopter_headers("user_priya")
+        ).json()
+        assert len(priya_apps) == 1
+        assert priya_apps[0]["shelter_name"] == "Shelter A"
+        assert priya_apps[0]["shelter_address"] == "10 Main St"
+        assert priya_apps[0]["shelter_phone"] == "+91-9000000000"
+        assert "thank you for adopting" in (priya_apps[0]["thank_you_message"] or "").lower()
+
         # Arjun received an auto-decline notification
         arjun_notifs = client.get(
             "/api/v1/notifications", headers=adopter_headers("user_arjun")

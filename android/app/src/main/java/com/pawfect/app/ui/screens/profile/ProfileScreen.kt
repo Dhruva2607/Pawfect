@@ -64,6 +64,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.pawfect.app.data.local.UserSession
 import com.pawfect.app.data.model.UserProfileDto
+import com.pawfect.app.ui.components.DistrictDropdownField
 import com.pawfect.app.ui.components.PawLogo
 import com.pawfect.app.ui.viewmodel.ProfileViewModel
 
@@ -133,7 +134,7 @@ fun ProfileScreen(
                     HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                     ProfileMenuItem(Icons.Default.ChatBubbleOutline, "Chat history", "Continue your matchmaker conversation", onNavigateToChatHistory)
                     HorizontalDivider(Modifier.padding(horizontal = 16.dp))
-                    ProfileMenuItem(Icons.Default.Description, "My applications", "Track your adoption requests", onNavigateToApplications)
+                    ProfileMenuItem(Icons.Default.Description, "My adoptions", "Track your adoption approvals & requests", onNavigateToApplications)
                 }
             }
 
@@ -168,11 +169,12 @@ fun ProfileScreen(
         PreferencesDialog(
             profile = uiState.profile,
             session = uiState.session,
+            districts = uiState.districts,
             saving = uiState.isSaving,
             error = uiState.error,
             onDismiss = { showSettings = false },
-            onSave = { name, email, housing, children, pets, energy ->
-                viewModel.savePreferences(name, email, housing, children, pets, energy)
+            onSave = { name, email, housing, children, pets, energy, district ->
+                viewModel.savePreferences(name, email, housing, children, pets, energy, district)
             }
         )
     }
@@ -208,7 +210,8 @@ private fun ProfileHeader(profile: UserProfileDto?, session: UserSession?, saved
             Column {
                 Text(profile?.name ?: session?.name ?: "Adopter", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 Text(profile?.email ?: session?.email ?: "", style = MaterialTheme.typography.bodyMedium)
-                Text("$savedCount saved pets", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                val distSuffix = (profile?.district ?: session?.district)?.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()
+                Text("$savedCount saved pets$distSuffix", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
             }
         }
     }
@@ -241,14 +244,16 @@ private fun ProfileMenuItem(icon: ImageVector, title: String, subtitle: String, 
 private fun PreferencesDialog(
     profile: UserProfileDto?,
     session: UserSession?,
+    districts: List<String>,
     saving: Boolean,
     error: String? = null,
     onDismiss: () -> Unit,
-    onSave: (String, String, String, Boolean, Boolean, Int) -> Unit
+    onSave: (String, String, String, Boolean, Boolean, Int, String?) -> Unit
 ) {
     var name by remember(profile, session) { mutableStateOf(profile?.name ?: session?.name.orEmpty()) }
     var email by remember(profile, session) { mutableStateOf(profile?.email ?: session?.email.orEmpty()) }
     var housing by remember(profile, session) { mutableStateOf(profile?.housingType ?: session?.housingType ?: "apartment") }
+    var district by remember(profile, session) { mutableStateOf(profile?.district ?: session?.district.orEmpty()) }
     var children by remember(profile, session) { mutableStateOf(profile?.hasChildren ?: session?.hasChildren ?: false) }
     var otherPets by remember(profile, session) { mutableStateOf(profile?.hasOtherPets ?: session?.hasOtherPets ?: false) }
     var energy by remember(profile, session) { mutableFloatStateOf((profile?.energyBudget ?: session?.energyBudget ?: 3).toFloat()) }
@@ -282,6 +287,13 @@ private fun PreferencesDialog(
                     singleLine = true,
                     shape = MaterialTheme.shapes.small
                 )
+                Spacer(Modifier.height(10.dp))
+                DistrictDropdownField(
+                    selectedDistrict = district,
+                    districts = districts,
+                    onDistrictSelected = { district = it },
+                    label = "Nearest District"
+                )
                 Spacer(Modifier.height(12.dp))
                 Text("Home type", style = MaterialTheme.typography.labelLarge)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -303,7 +315,7 @@ private fun PreferencesDialog(
             Button(
                 enabled = !saving,
                 shape = MaterialTheme.shapes.medium,
-                onClick = { onSave(name, email, housing, children, otherPets, energy.toInt()) }
+                onClick = { onSave(name, email, housing, children, otherPets, energy.toInt(), district.takeIf { it.isNotBlank() }) }
             ) { Text(if (saving) "Saving…" else "Save") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }

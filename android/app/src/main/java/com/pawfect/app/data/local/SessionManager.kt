@@ -16,7 +16,8 @@ data class UserSession(
     val housingType: String,
     val hasChildren: Boolean,
     val hasOtherPets: Boolean,
-    val energyBudget: Int
+    val energyBudget: Int,
+    val district: String? = null
 )
 
 @Singleton
@@ -36,7 +37,8 @@ class SessionManager @Inject constructor(
             housingType = preferences.getString(KEY_HOUSING_TYPE, null)?.takeIf { it.isNotBlank() } ?: "apartment",
             hasChildren = preferences.getBoolean(KEY_HAS_CHILDREN, false),
             hasOtherPets = preferences.getBoolean(KEY_HAS_OTHER_PETS, false),
-            energyBudget = preferences.getInt(KEY_ENERGY_BUDGET, 3)
+            energyBudget = preferences.getInt(KEY_ENERGY_BUDGET, 3),
+            district = preferences.getString(KEY_DISTRICT, null)?.takeIf { it.isNotBlank() }
         )
     }
 
@@ -54,6 +56,11 @@ class SessionManager @Inject constructor(
             putBoolean(KEY_HAS_CHILDREN, response.hasChildren ?: false)
             putBoolean(KEY_HAS_OTHER_PETS, response.hasOtherPets ?: false)
             putInt(KEY_ENERGY_BUDGET, response.energyBudget ?: 3)
+            if (response.district != null) {
+                putString(KEY_DISTRICT, response.district)
+            } else {
+                remove(KEY_DISTRICT)
+            }
 
             if (isDifferentUser) {
                 // Signing in as someone else must not inherit the previous
@@ -75,7 +82,8 @@ class SessionManager @Inject constructor(
         housingType: String,
         hasChildren: Boolean,
         hasOtherPets: Boolean,
-        energyBudget: Int
+        energyBudget: Int,
+        district: String? = null
     ) {
         preferences.edit {
             putString(KEY_NAME, name)
@@ -84,6 +92,9 @@ class SessionManager @Inject constructor(
             putBoolean(KEY_HAS_CHILDREN, hasChildren)
             putBoolean(KEY_HAS_OTHER_PETS, hasOtherPets)
             putInt(KEY_ENERGY_BUDGET, energyBudget)
+            if (district != null) {
+                putString(KEY_DISTRICT, district)
+            }
         }
     }
 
@@ -102,6 +113,7 @@ class SessionManager @Inject constructor(
             remove(KEY_HAS_CHILDREN)
             remove(KEY_HAS_OTHER_PETS)
             remove(KEY_ENERGY_BUDGET)
+            remove(KEY_DISTRICT)
             remove(KEY_CHAT_SESSION)
             remove(KEY_CONVERSATION)
             remove(KEY_MATCH_RESULTS)
@@ -144,6 +156,7 @@ class SessionManager @Inject constructor(
         const val KEY_HAS_CHILDREN = "has_children"
         const val KEY_HAS_OTHER_PETS = "has_other_pets"
         const val KEY_ENERGY_BUDGET = "energy_budget"
+        const val KEY_DISTRICT = "district"
         const val KEY_CHAT_SESSION = "chat_session"
         const val KEY_CONVERSATION = "conversation"
         const val KEY_MATCH_RESULTS = "match_results"

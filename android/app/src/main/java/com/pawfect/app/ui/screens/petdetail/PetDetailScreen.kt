@@ -23,6 +23,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.pawfect.app.ui.components.PawErrorState
 import com.pawfect.app.ui.components.PawTag
 import com.pawfect.app.ui.components.PetImage
+import com.pawfect.app.ui.components.formatPetDistanceLabel
 import com.pawfect.app.ui.theme.AccentCoral
 import com.pawfect.app.ui.viewmodel.PetDetailViewModel
 
@@ -197,12 +198,20 @@ fun PetDetailScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             if (!pet.shelterName.isNullOrBlank()) {
-                                val citySuffix = pet.shelterCity?.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()
+                                val distInfo = formatPetDistanceLabel(pet)?.let { " · $it" }.orEmpty()
                                 Text(
-                                    text = "Listed by ${pet.shelterName}$citySuffix",
+                                    text = "Listed by ${pet.shelterName}$distInfo",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.primary
                                 )
+                            } else {
+                                formatPetDistanceLabel(pet)?.let { distInfo ->
+                                    Text(
+                                        text = distInfo,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
                             }
                         }
 

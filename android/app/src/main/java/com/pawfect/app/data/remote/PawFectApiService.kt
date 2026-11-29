@@ -14,6 +14,9 @@ interface PawFectApiService {
     @GET("meta/pet-options")
     suspend fun getPetOptions(): PetOptionsResponseDto
 
+    @GET("meta/districts")
+    suspend fun getDistricts(): DistrictsResponseDto
+
     // ── Adopter Endpoints (unchanged contracts) ───────────────────────
     @GET("pets")
     suspend fun listPets(
@@ -21,12 +24,16 @@ interface PawFectApiService {
         @Query("size") size: String? = null,
         @Query("good_with_kids") goodWithKids: Boolean? = null,
         @Query("shelter_id") shelterId: String? = null,
+        @Query("district") district: String? = null,
         @Query("skip") skip: Int = 0,
         @Query("limit") limit: Int = 50
     ): List<PetDto>
 
     @GET("pets/{id}")
-    suspend fun getPet(@Path("id") id: String): PetDto
+    suspend fun getPet(
+        @Path("id") id: String,
+        @Query("district") district: String? = null
+    ): PetDto
 
     @POST("matches/direct-eval")
     suspend fun directEval(@Body request: DirectEvalRequestDto): DirectEvalResponseDto

@@ -11,7 +11,8 @@ data class AuthRequestDto(
     @SerialName("housing_type") val housingType: String = "apartment",
     @SerialName("has_children") val hasChildren: Boolean = false,
     @SerialName("has_other_pets") val hasOtherPets: Boolean = false,
-    @SerialName("energy_budget") val energyBudget: Int = 3
+    @SerialName("energy_budget") val energyBudget: Int = 3,
+    val district: String? = null
 )
 
 @Serializable
@@ -24,6 +25,7 @@ data class AuthResponseDto(
     @SerialName("has_children") val hasChildren: Boolean? = null,
     @SerialName("has_other_pets") val hasOtherPets: Boolean? = null,
     @SerialName("energy_budget") val energyBudget: Int? = null,
+    val district: String? = null,
     @SerialName("saved_pets") val savedPets: List<String> = emptyList()
 )
 
@@ -75,6 +77,14 @@ data class AdoptionStatusResponseDto(
     @SerialName("pet_id") val petId: String,
     @SerialName("pet_name") val petName: String? = null,
     @SerialName("shelter_id") val shelterId: String? = null,
+    @SerialName("shelter_name") val shelterName: String? = null,
+    @SerialName("shelter_address") val shelterAddress: String? = null,
+    @SerialName("shelter_district") val shelterDistrict: String? = null,
+    @SerialName("shelter_phone") val shelterPhone: String? = null,
+    @SerialName("shelter_operating_hours") val shelterOperatingHours: String? = null,
+    @SerialName("shelter_latitude") val shelterLatitude: Double? = null,
+    @SerialName("shelter_longitude") val shelterLongitude: Double? = null,
+    @SerialName("thank_you_message") val thankYouMessage: String? = null,
     @SerialName("stage_status") val stageStatus: String,
     @SerialName("applicant_name") val applicantName: String,
     @SerialName("shelter_note") val shelterNote: String? = null,
@@ -95,6 +105,7 @@ data class UserProfileDto(
     @SerialName("has_children") val hasChildren: Boolean? = null,
     @SerialName("has_other_pets") val hasOtherPets: Boolean? = null,
     @SerialName("energy_budget") val energyBudget: Int? = null,
+    val district: String? = null,
     @SerialName("saved_pets") val savedPets: List<String> = emptyList(),
     @SerialName("created_at") val createdAt: String? = null,
     @SerialName("updated_at") val updatedAt: String? = null
@@ -108,7 +119,8 @@ data class UserProfileUpdateDto(
     @SerialName("housing_type") val housingType: String? = null,
     @SerialName("has_children") val hasChildren: Boolean? = null,
     @SerialName("has_other_pets") val hasOtherPets: Boolean? = null,
-    @SerialName("energy_budget") val energyBudget: Int? = null
+    @SerialName("energy_budget") val energyBudget: Int? = null,
+    val district: String? = null
 )
 
 @Serializable
@@ -126,6 +138,7 @@ data class GeneratedProfileResponseDto(
     @SerialName("housing_summary") val housingSummary: String,
     @SerialName("household_summary") val householdSummary: String,
     @SerialName("activity_summary") val activitySummary: String,
+    @SerialName("district_summary") val districtSummary: String? = null,
     @SerialName("shelter_notes") val shelterNotes: List<String> = emptyList(),
     @SerialName("generated_at") val generatedAt: String
 )

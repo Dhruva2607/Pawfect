@@ -620,6 +620,8 @@ def reasoning_scoring_node(state: MatchmakerState) -> Dict[str, Any]:
             "relaxed_fields": pet.get("relaxed_fields", []),
             "shelter_name": pet.get("shelter_name"),
             "shelter_city": pet.get("shelter_city"),
+            "shelter_district": pet.get("shelter_district"),
+            "distance_km": pet.get("distance_km"),
             "adoption_fee": pet.get("adoption_fee"),
             "vaccinated": pet.get("vaccinated"),
             "neutered": pet.get("neutered"),
@@ -644,7 +646,8 @@ def reasoning_scoring_node(state: MatchmakerState) -> Dict[str, Any]:
         "5. Reasoning summary: 1 brief sentence.\n"
         "6. Comparison to #1 Hero Match: For candidate rank #1 (the Hero Pet), comparison_to_hero MUST be None. For all other candidate matches (rank #2 and lower), provide 1 clear, objective sentence in comparison_to_hero explaining specifically why they are not as perfect a match compared to the #1 Hero Pet (e.g., energy level differences, specific space/housing constraints, or behavioral needs).\n"
         "7. Overall response: Warm, encouraging message presenting the #1 Hero Match to the adopter, and briefly summarizing the alternative matches explaining why each is not quite as perfect a fit compared to the hero pet.\n"
-        "8. NEAR-MATCH DISCLOSURE: A candidate may carry \"is_relaxed_match\": true with \"relaxed_fields\" listing adopter preferences the search had to drop (for example housing_type or energy_budget). For such pets you MUST: (a) cap the score at 84, (b) name the relaxed preference as a caveat in plain language (e.g. \"your household profile differs on living space\"), and (c) NEVER describe the pet as fitting a preference that appears in relaxed_fields. Honesty about a near-match is mandatory."
+        "8. NEAR-MATCH DISCLOSURE: A candidate may carry \"is_relaxed_match\": true with \"relaxed_fields\" listing adopter preferences the search had to drop (for example housing_type or energy_budget). For such pets you MUST: (a) cap the score at 84, (b) name the relaxed preference as a caveat in plain language (e.g. \"your household profile differs on living space\"), and (c) NEVER describe the pet as fitting a preference that appears in relaxed_fields. Honesty about a near-match is mandatory.\n"
+        "9. LOCATION PROXIMITY: When `distance_km` and `shelter_district` are present in a candidate's dossier, you may mention their nearby shelter district and distance in pros or reasoning_summary using the exact provided values."
     )
 
     relaxed_pairs = [

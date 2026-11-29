@@ -74,11 +74,12 @@ fun AuthScreen(
     var hasChildren by remember { mutableStateOf(false) }
     var hasOtherPets by remember { mutableStateOf(false) }
     var energy by remember { mutableStateOf(3) }
+    var district by remember { mutableStateOf("") }
     val uiState by viewModel.uiState.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(uiState.session) {
-        if (uiState.session != null && (!isSignUp || uiState.signUpStep == 5)) {
+        if (uiState.session != null && (!isSignUp || uiState.signUpStep == 6)) {
             onAuthenticated()
         }
     }
@@ -100,7 +101,7 @@ fun AuthScreen(
         ) {
             IconButton(
                 onClick = {
-                    if (isSignUp && uiState.signUpStep in 1..4) {
+                    if (isSignUp && uiState.signUpStep in 1..5) {
                         viewModel.previousSignUpStep()
                     } else {
                         onBack()
@@ -118,7 +119,7 @@ fun AuthScreen(
                 when {
                     !isSignUp -> "Welcome back"
                     uiState.signUpStep == 0 -> "Let's find your match"
-                    uiState.signUpStep == 5 -> "Your profile is ready"
+                    uiState.signUpStep == 6 -> "Your profile is ready"
                     else -> "A little about your home"
                 },
                 style = MaterialTheme.typography.displaySmall
@@ -128,8 +129,8 @@ fun AuthScreen(
                 when {
                     !isSignUp -> "Sign in to pick up where you left off."
                     uiState.signUpStep == 0 -> "Create an account to begin your profile."
-                    uiState.signUpStep == 5 -> "We saved your preferences to personalize your matches."
-                    else -> "Question ${uiState.signUpStep} of 4 · Tap an answer to continue."
+                    uiState.signUpStep == 6 -> "We saved your preferences to personalize your matches."
+                    else -> "Question ${uiState.signUpStep} of 5 · Tap an answer to continue."
                 },
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -138,7 +139,7 @@ fun AuthScreen(
             if (isSignUp) {
                 Spacer(Modifier.height(16.dp))
                 LinearProgressIndicator(
-                    progress = { (uiState.signUpStep.coerceIn(0, 5) + 1) / 6f },
+                    progress = { (uiState.signUpStep.coerceIn(0, 6) + 1) / 7f },
                     modifier = Modifier.fillMaxWidth().clip(CircleShape),
                     color = MaterialTheme.colorScheme.primary,
                     trackColor = MaterialTheme.colorScheme.surfaceVariant
@@ -294,7 +295,19 @@ fun AuthScreen(
                             isLoading = uiState.isLoading,
                             onSelect = { selected ->
                                 energy = selected
-                                viewModel.submitEnergyAndGenerateProfile(selected)
+                                viewModel.submitEnergyAnswer(selected)
+                            }
+                        )
+                    }
+                    5 -> {
+                        QuestionStepCard(
+                            question = "Which district is nearest to you?",
+                            options = uiState.districts.map { it to it },
+                            selectedValue = district,
+                            isLoading = uiState.isLoading,
+                            onSelect = { selected ->
+                                district = selected
+                                viewModel.submitDistrictAndGenerateProfile(selected)
                             }
                         )
                     }
@@ -455,6 +468,9 @@ private fun GeneratedProfileCard(
                 Text("Living space: ${profile.housingSummary}", style = MaterialTheme.typography.bodyMedium)
                 Text("Household: ${profile.householdSummary}", style = MaterialTheme.typography.bodyMedium)
                 Text("Activity level: ${profile.activitySummary}", style = MaterialTheme.typography.bodyMedium)
+                profile.districtSummary?.takeIf { it.isNotBlank() }?.let { dist ->
+                    Text("Nearest district: $dist", style = MaterialTheme.typography.bodyMedium)
+                }
                 if (profile.shelterNotes.isNotEmpty()) {
                     Spacer(Modifier.height(4.dp))
                     profile.shelterNotes.forEach { note ->

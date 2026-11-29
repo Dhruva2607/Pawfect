@@ -131,7 +131,8 @@ def setup_standard_indexes(db: Database | None = None) -> Dict[str, list]:
     shelters_col = db["shelters"]
     idx_shelter_email = shelters_col.create_index([("email", ASCENDING)], unique=True, name="idx_shelter_email")
     idx_shelter_city = shelters_col.create_index([("city", ASCENDING)], name="idx_shelter_city")
-    created_indexes["shelters"] = [idx_shelter_email, idx_shelter_city]
+    idx_shelter_district = shelters_col.create_index([("district", ASCENDING)], name="idx_shelter_district")
+    created_indexes["shelters"] = [idx_shelter_email, idx_shelter_city, idx_shelter_district]
 
     # Adoption applications indexes
     adoptions_col = db["adoption_applications"]

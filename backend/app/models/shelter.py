@@ -15,8 +15,9 @@ class Shelter(BaseModel):
     password_hash: str
     contact_phone: str = Field(..., min_length=5, max_length=40)
     address: str = Field(..., min_length=2, max_length=200)
-    city: str = Field(..., min_length=2, max_length=80)
-    state: str = Field(..., min_length=2, max_length=80)
+    district: Optional[str] = Field(None, max_length=80)
+    city: str = Field(default="Bengaluru", min_length=2, max_length=80)
+    state: str = Field(default="Karnataka", min_length=2, max_length=80)
     country: str = Field(default="India", min_length=2, max_length=80)
     latitude: Optional[float] = Field(None, ge=-90.0, le=90.0)
     longitude: Optional[float] = Field(None, ge=-180.0, le=180.0)
@@ -41,6 +42,7 @@ class ShelterResponse(BaseModel):
     email: str
     contact_phone: str
     address: str
+    district: Optional[str] = None
     city: str
     state: str
     country: str = "India"
@@ -67,8 +69,9 @@ class ShelterSignupRequest(BaseModel):
     password: str = Field(..., min_length=6, max_length=128)
     contact_phone: str = Field(..., min_length=5, max_length=40)
     address: str = Field(..., min_length=2, max_length=200)
-    city: str = Field(..., min_length=2, max_length=80)
-    state: str = Field(..., min_length=2, max_length=80)
+    district: Optional[str] = Field(None, max_length=80)
+    city: Optional[str] = Field(None, min_length=2, max_length=80)
+    state: Optional[str] = Field(None, min_length=2, max_length=80)
     country: str = Field(default="India", min_length=2, max_length=80)
     latitude: Optional[float] = Field(None, ge=-90.0, le=90.0)
     longitude: Optional[float] = Field(None, ge=-180.0, le=180.0)
@@ -90,6 +93,7 @@ class ShelterUpdateRequest(BaseModel):
     name: Optional[str] = Field(None, min_length=2, max_length=120)
     contact_phone: Optional[str] = Field(None, min_length=5, max_length=40)
     address: Optional[str] = Field(None, min_length=2, max_length=200)
+    district: Optional[str] = Field(None, max_length=80)
     city: Optional[str] = Field(None, min_length=2, max_length=80)
     state: Optional[str] = Field(None, min_length=2, max_length=80)
     country: Optional[str] = Field(None, min_length=2, max_length=80)

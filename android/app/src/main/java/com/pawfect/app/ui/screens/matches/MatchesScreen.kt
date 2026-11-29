@@ -5,6 +5,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -61,6 +63,7 @@ import com.pawfect.app.ui.components.PawSectionHeader
 import com.pawfect.app.ui.components.PawSkeleton
 import com.pawfect.app.ui.components.PawTag
 import com.pawfect.app.ui.components.PetImage
+import com.pawfect.app.ui.components.formatPetDistanceLabel
 import com.pawfect.app.ui.theme.AccentCoral
 import com.pawfect.app.ui.theme.MatchGreen
 import com.pawfect.app.ui.viewmodel.MatchesViewModel
@@ -245,6 +248,7 @@ fun MatchesScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun HeroMatchCard(
     pet: PetDto,
@@ -314,7 +318,17 @@ fun HeroMatchCard(
             }
 
             Column(Modifier.padding(16.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val distanceLabel = formatPetDistanceLabel(pet)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (distanceLabel != null) {
+                        PawTag(
+                            text = distanceLabel,
+                            container = MaterialTheme.colorScheme.secondaryContainer
+                        )
+                    }
                     PawTag("Energy ${pet.energyLevel}/5")
                     if (pet.goodWithKids) PawTag("Kid-friendly")
                     if (pet.goodWithOtherPets) PawTag("Pet-friendly")
@@ -453,6 +467,14 @@ fun CompactPetCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                val distanceLabel = formatPetDistanceLabel(pet)
+                if (distanceLabel != null) {
+                    Text(
+                        distanceLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
                 if (matchScore != null) {
                     Spacer(Modifier.height(2.dp))
                     Text(

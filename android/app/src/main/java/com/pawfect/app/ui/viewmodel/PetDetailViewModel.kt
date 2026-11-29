@@ -33,8 +33,9 @@ class PetDetailViewModel @Inject constructor(
         _uiState.update { it.copy(isLoading = true, error = null) }
         viewModelScope.launch {
             try {
-                val pet = petRepository.getPet(petId)
-                val userId = sessionManager.currentSession()?.userId
+                val session = sessionManager.currentSession()
+                val pet = petRepository.getPet(petId, district = session?.district)
+                val userId = session?.userId
                 val savedPets = if (userId != null) {
                     petRepository.getSavedPets(userId).map { it.id }.toSet()
                 } else {

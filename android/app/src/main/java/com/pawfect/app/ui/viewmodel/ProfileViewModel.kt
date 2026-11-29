@@ -7,6 +7,7 @@ import com.pawfect.app.data.local.UserSession
 import com.pawfect.app.data.model.PetDto
 import com.pawfect.app.data.model.UserProfileUpdateDto
 import com.pawfect.app.data.model.UserProfileDto
+import com.pawfect.app.data.repository.DEFAULT_SERVICE_DISTRICTS
 import com.pawfect.app.data.repository.PetRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,6 +22,7 @@ data class ProfileUiState(
     val profile: UserProfileDto? = null,
     val session: UserSession? = null,
     val savedPets: List<PetDto> = emptyList(),
+    val districts: List<String> = DEFAULT_SERVICE_DISTRICTS,
     val isSaving: Boolean = false,
     val message: String? = null,
     val error: String? = null
@@ -47,12 +49,14 @@ class ProfileViewModel @Inject constructor(
                     ?: throw IllegalStateException("Sign in to load your profile.")
                 val user = petRepository.getUserProfile(userId)
                 val saved = petRepository.getSavedPets(userId)
+                val districts = petRepository.getDistricts()
                 _uiState.update {
                     it.copy(
                         isLoading = false,
                         profile = user,
                         session = sessionManager.currentSession(),
-                        savedPets = saved
+                        savedPets = saved,
+                        districts = districts
                     )
                 }
             } catch (error: Exception) {
@@ -72,7 +76,8 @@ class ProfileViewModel @Inject constructor(
         housingType: String,
         hasChildren: Boolean,
         hasOtherPets: Boolean,
-        energyBudget: Int
+        energyBudget: Int,
+        district: String? = null
     ) {
         val userId = sessionManager.currentSession()?.userId ?: return
         _uiState.update { it.copy(isSaving = true, error = null, message = null) }
@@ -86,7 +91,8 @@ class ProfileViewModel @Inject constructor(
                         housingType = housingType,
                         hasChildren = hasChildren,
                         hasOtherPets = hasOtherPets,
-                        energyBudget = energyBudget
+                        energyBudget = energyBudget,
+                        district = district?.takeIf { it.isNotBlank() }
                     )
                 )
                 sessionManager.updateSession(
@@ -95,7 +101,8 @@ class ProfileViewModel @Inject constructor(
                     profile.housingType ?: housingType,
                     profile.hasChildren ?: hasChildren,
                     profile.hasOtherPets ?: hasOtherPets,
-                    profile.energyBudget ?: energyBudget
+                    profile.energyBudget ?: energyBudget,
+                    profile.district ?: district
                 )
                 _uiState.update {
                     it.copy(

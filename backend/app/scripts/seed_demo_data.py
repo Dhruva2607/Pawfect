@@ -42,6 +42,7 @@ from app.scripts.pet_photo_pool import assign_photos, attribution_for, photo_for
 from app.scripts.seed_pets import RAW_PET_RECORDS
 from app.services.auth import hash_password
 from app.services.compatibility import compute_heuristic_compatibility
+from app.services.districts import list_districts
 from app.services.embedding import VECTOR_DIMENSION, generate_embedding
 from app.services.matching_schema import (
     MATCHING_DIMENSIONS,
@@ -542,6 +543,8 @@ def _build_conversation_for_adopter(
         "has_other_pets": adopter["has_other_pets"],
         "energy_budget": adopter["energy_budget"],
     }
+    if adopter.get("district"):
+        constraints["district"] = adopter["district"]
     history: List[Dict[str, str]] = []
     is_complete = adopter.get("chat_status") == "complete"
     max_turns = len(flow) if is_complete else adopter.get("incomplete_step", 3)
@@ -597,7 +600,7 @@ class _InMemoryPetsCol:
                     return False
         return True
 
-    def find(self, query: Dict[str, Any]):
+    def find(self, query: Dict[str, Any], projection: Optional[Dict[str, Any]] = None):
         return [d for d in self.docs if self._match(d, query)]
 
 
@@ -635,9 +638,11 @@ def build_demo_users_and_sessions(
     sessions: List[Dict[str, Any]] = []
     evaluations: List[Dict[str, Any]] = []
 
+    district_pool = list_districts()[:8]
     for idx, adopter in enumerate(DEMO_ADOPTERS):
         uid = _user_id_for_email(adopter["email"])
         is_flagship = adopter["email"] == FLAGSHIP_ADOPTER_EMAIL
+        adopter_district = adopter.get("district") or district_pool[idx % len(district_pool)]
 
         # Saved pets: 2-4 available pets; flagship also gets 1 deliberate adopted (stale) pet
         saved_ids = [p["_id"] for p in rng.sample(available_pets, k=3)]
@@ -653,6 +658,7 @@ def build_demo_users_and_sessions(
             "has_children": adopter["has_children"],
             "has_other_pets": adopter["has_other_pets"],
             "energy_budget": adopter["energy_budget"],
+            "district": adopter_district,
             "saved_pets": saved_ids,
             "created_at": now - timedelta(days=45 - idx),
             "updated_at": now - timedelta(days=1),
@@ -661,7 +667,8 @@ def build_demo_users_and_sessions(
 
         chat_status = adopter.get("chat_status", "none")
         if chat_status in ("complete", "incomplete"):
-            history, constraints, is_complete = _build_conversation_for_adopter(adopter, now)
+            adopter_with_district = {**adopter, "district": adopter_district}
+            history, constraints, is_complete = _build_conversation_for_adopter(adopter_with_district, now)
             sess_id = f"sess_demo_{idx + 1:03d}"
             sessions.append({
                 "_id": sess_id,
@@ -759,6 +766,8 @@ def build_demo_applications_and_notifications(
             if (u["_id"], pet["_id"]) not in used_pairs:
                 return u
         raise RuntimeError("Exhausted unique (user, pet) pairs")
+
+    shelter_by_id = {s["_id"]: s for s in DEMO_SHELTERS}
 
     def _add_app(
         pet: Dict[str, Any],
@@ -859,16 +868,35 @@ def build_demo_applications_and_notifications(
         })
 
         # 2) Adopter notification for every post-submission stage change
+        shelter_info = shelter_by_id.get(pet["shelter_id"], {})
         for h_idx, h in enumerate(history[1:], start=1):
             st = h["stage"].value if isinstance(h["stage"], AdoptionStage) else str(h["stage"])
             note_txt = h.get("note")
+            note_part = f" Note: {note_txt}" if note_txt else ""
+            if st == AdoptionStage.ADOPT.value:
+                s_name = shelter_info.get("name", "the shelter")
+                s_loc = ", ".join(p for p in [shelter_info.get("address"), shelter_info.get("district")] if p)
+                s_hrs = shelter_info.get("operating_hours", "")
+                s_phone = shelter_info.get("contact_phone", "")
+                n_title = f"Adoption Approved for {pet['name']}!"
+                n_msg = (
+                    f"Congratulations! Your adoption application for {pet['name']} has been approved by {s_name}. "
+                    f"Thank you for adopting! Visit {s_loc} ({s_hrs}) or call {s_phone}.{note_part}"
+                )
+            elif st == AdoptionStage.REVIEW.value:
+                n_title = f"Application in review for {pet['name']}"
+                n_msg = f"Your adoption application for {pet['name']} is now under review.{note_part}"
+            else:
+                n_title = f"Application update for {pet['name']}"
+                n_msg = f"Update on your adoption application for {pet['name']}: not selected.{note_part}"
+
             notifs.append({
                 "_id": f"notif_demo_a_{app_counter:03d}_{h_idx}",
                 "recipient_role": "adopter",
                 "recipient_id": user["_id"],
                 "type": "application_stage_changed",
-                "title": f"Application update for {pet['name']}",
-                "message": f"Your adoption application for {pet['name']} is now '{st}'." + (f" Note: {note_txt}" if note_txt else ""),
+                "title": n_title,
+                "message": n_msg,
                 "pet_id": pet["_id"],
                 "pet_name": pet["name"],
                 "application_id": app_id,

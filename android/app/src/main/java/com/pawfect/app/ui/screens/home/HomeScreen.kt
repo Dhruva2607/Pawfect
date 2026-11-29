@@ -20,7 +20,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -31,12 +35,16 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -52,6 +60,7 @@ import com.pawfect.app.ui.components.PawSectionHeader
 import com.pawfect.app.ui.components.PawSkeleton
 import com.pawfect.app.ui.components.PawTag
 import com.pawfect.app.ui.components.PetImage
+import com.pawfect.app.ui.components.formatPetDistanceLabel
 import com.pawfect.app.ui.viewmodel.HomeViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -60,9 +69,11 @@ fun HomeScreen(
     onViewPet: (String) -> Unit,
     onStartChat: () -> Unit,
     onViewMatches: () -> Unit,
+    onOpenAdoptions: () -> Unit = {},
     viewModel: HomeViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsState()
+    var showNotifications by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) { viewModel.loadPets() }
 
@@ -86,6 +97,17 @@ fun HomeScreen(
                     }
                 },
                 actions = {
+                    IconButton(onClick = { showNotifications = true }) {
+                        BadgedBox(
+                            badge = {
+                                if (state.unreadCount > 0) {
+                                    Badge { Text("${state.unreadCount}") }
+                                }
+                            }
+                        ) {
+                            Icon(Icons.Filled.Notifications, contentDescription = "Notifications")
+                        }
+                    }
                     IconButton(onClick = viewModel::loadPets) {
                         Icon(Icons.Filled.Refresh, contentDescription = "Refresh pets")
                     }
@@ -112,11 +134,46 @@ fun HomeScreen(
             else -> {
                 val featured = state.pets.first()
                 val rest = state.pets.drop(1)
+                val unreadApproval = state.notifications.firstOrNull {
+                    !it.read && it.title.contains("Approved", ignoreCase = true)
+                }
                 LazyColumn(
                     modifier = Modifier.fillMaxSize().padding(insets),
                     contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(20.dp)
                 ) {
+                    if (unreadApproval != null) {
+                        item {
+                            Card(
+                                modifier = Modifier.fillMaxWidth().clickable {
+                                    viewModel.markNotificationRead(unreadApproval.id)
+                                    onOpenAdoptions()
+                                },
+                                shape = MaterialTheme.shapes.large,
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer)
+                            ) {
+                                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(
+                                        unreadApproval.title,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onTertiaryContainer
+                                    )
+                                    Text(
+                                        unreadApproval.message,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onTertiaryContainer
+                                    )
+                                    Text(
+                                        "Tap to view shelter location & hours in My adoptions",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            }
+                        }
+                    }
                     item { AiMatchmakerCard(onStartChat) }
                     item {
                         PawSectionHeader(
@@ -139,6 +196,57 @@ fun HomeScreen(
                 }
             }
         }
+    }
+
+    if (showNotifications) {
+        AlertDialog(
+            onDismissRequest = { showNotifications = false },
+            title = { Text("Notifications") },
+            text = {
+                if (state.notifications.isEmpty()) {
+                    Text(
+                        "No notifications yet. You'll be notified here when a shelter reviews or approves your adoption.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    LazyColumn(
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        items(state.notifications, key = { it.id }) { notif ->
+                            Surface(
+                                shape = MaterialTheme.shapes.medium,
+                                color = if (notif.read) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
+                                else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+                                modifier = Modifier.fillMaxWidth().clickable {
+                                    if (!notif.read) viewModel.markNotificationRead(notif.id)
+                                    showNotifications = false
+                                    onOpenAdoptions()
+                                }
+                            ) {
+                                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(notif.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                    Text(notif.message, style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                if (state.unreadCount > 0) {
+                    TextButton(onClick = viewModel::markAllNotificationsRead) {
+                        Text("Mark all read")
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showNotifications = false }) {
+                    Text("Close")
+                }
+            }
+        )
     }
 }
 
@@ -224,6 +332,13 @@ private fun FeaturedPetCard(pet: PetDto, onViewPet: (String) -> Unit) {
                     style = MaterialTheme.typography.bodyMedium,
                     color = Color.White.copy(alpha = 0.85f)
                 )
+                formatPetDistanceLabel(pet)?.let { locationLabel ->
+                    Text(
+                        locationLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White.copy(alpha = 0.9f)
+                    )
+                }
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     pet.temperament.take(3).forEach { tag ->
@@ -262,6 +377,13 @@ private fun PetMiniCard(pet: PetDto, onViewPet: (String) -> Unit) {
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                formatPetDistanceLabel(pet)?.let { locationLabel ->
+                    Text(
+                        locationLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
                 Spacer(Modifier.height(8.dp))
                 PawTag(pet.temperament.firstOrNull() ?: pet.species)
             }

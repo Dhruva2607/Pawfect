@@ -13,6 +13,8 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.pawfect.app.data.model.ShelterSignupRequestDto
+import com.pawfect.app.ui.components.DistrictDropdownField
+import com.pawfect.app.ui.components.OperatingHoursTimeRangePicker
 import com.pawfect.app.ui.viewmodel.ShelterAuthViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -31,8 +33,7 @@ fun ShelterAuthScreen(
     var password by remember { mutableStateOf("") }
     var phone by remember { mutableStateOf("") }
     var address by remember { mutableStateOf("") }
-    var city by remember { mutableStateOf("") }
-    var state by remember { mutableStateOf("") }
+    var district by remember { mutableStateOf("") }
     var operatingHours by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
 
@@ -114,28 +115,16 @@ fun ShelterAuthScreen(
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(
-                        value = city,
-                        onValueChange = { city = it },
-                        label = { Text("City *") },
-                        modifier = Modifier.weight(1f),
-                        singleLine = true
-                    )
-                    OutlinedTextField(
-                        value = state,
-                        onValueChange = { state = it },
-                        label = { Text("State *") },
-                        modifier = Modifier.weight(1f),
-                        singleLine = true
-                    )
-                }
-                OutlinedTextField(
-                    value = operatingHours,
-                    onValueChange = { operatingHours = it },
-                    label = { Text("Operating Hours (optional)") },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true
+                DistrictDropdownField(
+                    selectedDistrict = district,
+                    districts = uiState.districts,
+                    onDistrictSelected = { district = it },
+                    label = "Nearest District *"
+                )
+                OperatingHoursTimeRangePicker(
+                    operatingHours = operatingHours,
+                    onOperatingHoursChange = { operatingHours = it },
+                    label = "Operating Hours *"
                 )
                 OutlinedTextField(
                     value = description,
@@ -164,8 +153,7 @@ fun ShelterAuthScreen(
                                 password = password,
                                 contactPhone = phone,
                                 address = address,
-                                city = city,
-                                state = state,
+                                district = district.takeIf { it.isNotBlank() },
                                 operatingHours = operatingHours.takeIf { it.isNotBlank() },
                                 description = description.takeIf { it.isNotBlank() }
                             )
@@ -175,7 +163,7 @@ fun ShelterAuthScreen(
                     }
                 },
                 enabled = !uiState.isLoading && email.isNotBlank() && password.isNotBlank() &&
-                    (!isSignUp || (name.isNotBlank() && phone.isNotBlank() && address.isNotBlank() && city.isNotBlank() && state.isNotBlank())),
+                    (!isSignUp || (name.isNotBlank() && phone.isNotBlank() && address.isNotBlank() && district.isNotBlank() && operatingHours.isNotBlank())),
                 modifier = Modifier.fillMaxWidth().height(52.dp)
             ) {
                 if (uiState.isLoading) {

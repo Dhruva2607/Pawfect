@@ -39,6 +39,8 @@ data class PetDto(
     @SerialName("shelter_id") val shelterId: String? = null,
     @SerialName("shelter_name") val shelterName: String? = null,
     @SerialName("shelter_city") val shelterCity: String? = null,
+    @SerialName("shelter_district") val shelterDistrict: String? = null,
+    @SerialName("distance_km") val distanceKm: Double? = null,
     val status: String? = null,
     val hypoallergenic: Boolean = false,
     @SerialName("embedding_pending") val embeddingPending: Boolean = false,

@@ -89,6 +89,8 @@ async def _load_signup_constraints(user_id: Optional[str]) -> dict:
         signup_constraints["has_other_pets"] = user_doc["has_other_pets"]
     if user_doc.get("energy_budget") is not None:
         signup_constraints["energy_budget"] = user_doc["energy_budget"]
+    if user_doc.get("district") is not None:
+        signup_constraints["district"] = user_doc["district"]
     return signup_constraints
 
 

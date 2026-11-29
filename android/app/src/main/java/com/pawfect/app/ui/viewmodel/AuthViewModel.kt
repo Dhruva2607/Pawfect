@@ -7,6 +7,7 @@ import com.pawfect.app.data.model.AuthRequestDto
 import com.pawfect.app.data.model.GeneratedProfileResponseDto
 import com.pawfect.app.data.model.UserProfileUpdateDto
 import com.pawfect.app.data.repository.AuthRepository
+import com.pawfect.app.data.repository.DEFAULT_SERVICE_DISTRICTS
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -19,6 +20,7 @@ data class AuthUiState(
     val isLoading: Boolean = false,
     val session: UserSession? = null,
     val signUpStep: Int = 0,
+    val districts: List<String> = DEFAULT_SERVICE_DISTRICTS,
     val generatedProfile: GeneratedProfileResponseDto? = null,
     val error: String? = null
 )
@@ -29,6 +31,13 @@ class AuthViewModel @Inject constructor(
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(AuthUiState())
     val uiState: StateFlow<AuthUiState> = _uiState.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            val loaded = repository.getDistricts()
+            _uiState.update { it.copy(districts = loaded) }
+        }
+    }
 
     fun login(email: String, password: String) {
         val normalizedEmail = email.trim().lowercase()
@@ -106,7 +115,11 @@ class AuthViewModel @Inject constructor(
         saveAnswerAndAdvance(UserProfileUpdateDto(hasOtherPets = hasOtherPets), nextStep = 4)
     }
 
-    fun submitEnergyAndGenerateProfile(energyBudget: Int) {
+    fun submitEnergyAnswer(energyBudget: Int) {
+        saveAnswerAndAdvance(UserProfileUpdateDto(energyBudget = energyBudget), nextStep = 5)
+    }
+
+    fun submitDistrictAndGenerateProfile(district: String) {
         val userId = repository.currentSession()?.userId
         if (userId == null) {
             _uiState.update { it.copy(error = "Please create your account first.", signUpStep = 0) }
@@ -115,13 +128,13 @@ class AuthViewModel @Inject constructor(
         _uiState.update { it.copy(isLoading = true, error = null) }
         viewModelScope.launch {
             try {
-                repository.updateProfileAnswer(userId, UserProfileUpdateDto(energyBudget = energyBudget))
+                repository.updateProfileAnswer(userId, UserProfileUpdateDto(district = district))
                 val generated = repository.generateAndSaveProfile(userId)
                 _uiState.update {
                     it.copy(
                         isLoading = false,
                         generatedProfile = generated,
-                        signUpStep = 5
+                        signUpStep = 6
                     )
                 }
             } catch (error: Exception) {
@@ -141,7 +154,7 @@ class AuthViewModel @Inject constructor(
 
     fun previousSignUpStep() {
         _uiState.update { state ->
-            if (state.signUpStep in 1..4) state.copy(signUpStep = state.signUpStep - 1, error = null)
+            if (state.signUpStep in 1..5) state.copy(signUpStep = state.signUpStep - 1, error = null)
             else state
         }
     }

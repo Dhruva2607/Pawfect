@@ -9,12 +9,33 @@ import javax.inject.Inject
 import javax.inject.Named
 import javax.inject.Singleton
 
+val DEFAULT_SERVICE_DISTRICTS: List<String> = listOf(
+    "Indiranagar",
+    "Koramangala",
+    "Jayanagar",
+    "HSR Layout",
+    "Malleshwaram",
+    "Whitefield",
+    "Electronic City",
+    "Kanakapura",
+    "Hebbal",
+    "Yelahanka",
+    "Hosur",
+    "Ramanagara",
+    "Tumakuru",
+    "Mysuru"
+)
+
 @Singleton
 class AuthRepository @Inject constructor(
     private val apiService: PawFectApiService,
     private val sessionManager: SessionManager
 ) {
     fun currentSession() = sessionManager.currentSession()
+
+    suspend fun getDistricts(): List<String> = runCatching {
+        apiService.getDistricts().districts.ifEmpty { DEFAULT_SERVICE_DISTRICTS }
+    }.getOrDefault(DEFAULT_SERVICE_DISTRICTS)
 
     suspend fun login(request: AuthRequestDto): AuthResponseDto =
         apiService.login(request).also(sessionManager::saveSession)
@@ -32,7 +53,8 @@ class AuthRepository @Inject constructor(
                 housingType = updated.housingType ?: current.housingType,
                 hasChildren = updated.hasChildren ?: current.hasChildren,
                 hasOtherPets = updated.hasOtherPets ?: current.hasOtherPets,
-                energyBudget = updated.energyBudget ?: current.energyBudget
+                energyBudget = updated.energyBudget ?: current.energyBudget,
+                district = updated.district ?: current.district
             )
         }
         return updated
@@ -52,12 +74,17 @@ class AuthRepository @Inject constructor(
 class PetRepository @Inject constructor(
     private val apiService: PawFectApiService
 ) {
-    suspend fun listPets(species: String? = null, size: String? = null, goodWithKids: Boolean? = null): List<PetDto> {
-        return apiService.listPets(species, size, goodWithKids)
+    suspend fun listPets(
+        species: String? = null,
+        size: String? = null,
+        goodWithKids: Boolean? = null,
+        district: String? = null
+    ): List<PetDto> {
+        return apiService.listPets(species, size, goodWithKids, district = district)
     }
 
-    suspend fun getPet(id: String): PetDto {
-        return apiService.getPet(id)
+    suspend fun getPet(id: String, district: String? = null): PetDto {
+        return apiService.getPet(id, district = district)
     }
 
     suspend fun getSavedPets(userId: String): List<PetDto> {
@@ -75,6 +102,10 @@ class PetRepository @Inject constructor(
     suspend fun getUserProfile(userId: String): UserProfileDto {
         return apiService.getUserProfile(userId)
     }
+
+    suspend fun getDistricts(): List<String> = runCatching {
+        apiService.getDistricts().districts.ifEmpty { DEFAULT_SERVICE_DISTRICTS }
+    }.getOrDefault(DEFAULT_SERVICE_DISTRICTS)
 
     suspend fun updateUserProfile(
         userId: String,
@@ -129,5 +160,18 @@ class AdoptionRepository @Inject constructor(
         } catch (e: Exception) {
             null
         }
+    }
+
+    suspend fun getNotifications(unreadOnly: Boolean = false): List<NotificationDto> =
+        apiService.getNotifications(unreadOnly = unreadOnly)
+
+    suspend fun getUnreadNotificationCount(): Int =
+        apiService.getUnreadNotificationCount().unreadCount
+
+    suspend fun markNotificationRead(notifId: String): NotificationDto =
+        apiService.markNotificationRead(notifId)
+
+    suspend fun markAllNotificationsRead() {
+        apiService.markAllNotificationsRead()
     }
 }

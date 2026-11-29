@@ -60,7 +60,8 @@ class MatchesViewModel @Inject constructor(
                     } ?: StoredMatchResults()
                 }.getOrElse { StoredMatchResults() }
                 val savedPets = petRepository.getSavedPets(currentUserId)
-                val catalog = if (savedOnly) emptyList() else petRepository.listPets()
+                val district = sessionManager.currentSession()?.district
+                val catalog = if (savedOnly) emptyList() else petRepository.listPets(district = district)
                 val scores = storedMatches.evaluations.associateBy { it.petId }
                 val pets = if (savedOnly) {
                     savedPets

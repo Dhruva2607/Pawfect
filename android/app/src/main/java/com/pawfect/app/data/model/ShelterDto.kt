@@ -22,12 +22,18 @@ data class PetOptionsResponseDto(
 )
 
 @Serializable
+data class DistrictsResponseDto(
+    val districts: List<String> = emptyList()
+)
+
+@Serializable
 data class ShelterDto(
     @SerialName("_id") val id: String,
     val name: String,
     val email: String,
     @SerialName("contact_phone") val contactPhone: String = "",
     val address: String = "",
+    val district: String? = null,
     val city: String = "",
     val state: String = "",
     val country: String = "India",
@@ -55,8 +61,9 @@ data class ShelterSignupRequestDto(
     val password: String,
     @SerialName("contact_phone") val contactPhone: String,
     val address: String,
-    val city: String,
-    val state: String,
+    val district: String? = null,
+    val city: String? = null,
+    val state: String? = null,
     val country: String = "India",
     val description: String? = null,
     @SerialName("operating_hours") val operatingHours: String? = null,
@@ -74,6 +81,7 @@ data class ShelterUpdateRequestDto(
     val name: String? = null,
     @SerialName("contact_phone") val contactPhone: String? = null,
     val address: String? = null,
+    val district: String? = null,
     val city: String? = null,
     val state: String? = null,
     val country: String? = null,

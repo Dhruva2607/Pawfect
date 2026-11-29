@@ -110,7 +110,8 @@ fun PawFectNavGraph(
             HomeScreen(
                 onViewPet = { petId -> navController.navigate(NavRoute.PetDetail.createRoute(petId)) },
                 onStartChat = { navController.navigate(NavRoute.Chat.route) },
-                onViewMatches = { navController.navigate(NavRoute.Matches.route) }
+                onViewMatches = { navController.navigate(NavRoute.Matches.route) },
+                onOpenAdoptions = { navController.navigate(NavRoute.AdoptionTracker.route) }
             )
         }
 

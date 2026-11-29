@@ -40,6 +40,7 @@ class LifestyleConstraints(BaseModel):
     )
     allergies: Optional[bool] = Field(None, description="Whether adopter or family members have pet allergies (hypoallergenic requirement)")
     daily_alone_hours: Optional[int] = Field(None, description="Estimated hours pet would spend alone each day")
+    district: Optional[str] = Field(None, description="Adopter's selected nearest district for proximity ranking")
     notes: Optional[str] = Field(None, description="Any other lifestyle nuances mentioned by adopter")
 
 

@@ -41,6 +41,7 @@ from app.services.auth import (
     hash_password,
     verify_password,
 )
+from app.services.districts import get_district_coords, normalize_district
 from app.services.matching_schema import compute_age_group
 from app.services.pet_embeddings import (
     EMBEDDING_RELEVANT_FIELDS,
@@ -65,7 +66,28 @@ def _enrich_pet_with_shelter(pet_doc: Dict[str, Any], shelter: Dict[str, Any]) -
     enriched = dict(pet_doc)
     enriched["shelter_name"] = shelter.get("name")
     enriched["shelter_city"] = shelter.get("city")
+    enriched["shelter_district"] = shelter.get("district")
     return PetResponse(**enriched)
+
+
+def _resolve_district_and_coords(
+    raw_district: Optional[str],
+    latitude: Optional[float],
+    longitude: Optional[float],
+) -> tuple[Optional[str], Optional[float], Optional[float]]:
+    district_norm: Optional[str] = None
+    if raw_district is not None and raw_district.strip():
+        district_norm = normalize_district(raw_district)
+        if not district_norm:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=f"Unsupported district '{raw_district}'. Please select a district from the list.",
+            )
+    if district_norm and (latitude is None or longitude is None):
+        coords = get_district_coords(district_norm)
+        if coords:
+            latitude, longitude = coords
+    return district_norm, latitude, longitude
 
 
 # ── Shelter Auth & Profile ────────────────────────────────────────────
@@ -83,6 +105,17 @@ async def shelter_signup(payload: ShelterSignupRequest):
             detail=f"A shelter with email '{email_norm}' is already registered.",
         )
 
+    district_norm, lat, lon = _resolve_district_and_coords(
+        payload.district, payload.latitude, payload.longitude
+    )
+
+    derived_city = (payload.city or "").strip() or (
+        district_norm if district_norm in {"Mysuru", "Tumakuru", "Ramanagara", "Hosur"} else "Bengaluru"
+    )
+    derived_state = (payload.state or "").strip() or (
+        "Tamil Nadu" if district_norm == "Hosur" else "Karnataka"
+    )
+
     now = datetime.now(timezone.utc)
     shelter_id = f"shelter_{uuid.uuid4().hex[:12]}"
     shelter = Shelter(
@@ -92,11 +125,12 @@ async def shelter_signup(payload: ShelterSignupRequest):
         password_hash=hash_password(payload.password),
         contact_phone=payload.contact_phone.strip(),
         address=payload.address.strip(),
-        city=payload.city.strip(),
-        state=payload.state.strip(),
+        district=district_norm,
+        city=derived_city,
+        state=derived_state,
         country=payload.country.strip(),
-        latitude=payload.latitude,
-        longitude=payload.longitude,
+        latitude=lat,
+        longitude=lon,
         description=payload.description,
         logo_url=payload.logo_url,
         website=payload.website,
@@ -155,6 +189,19 @@ async def update_my_shelter(
     updates = payload.model_dump(exclude_none=True)
     if not updates:
         return _shelter_to_response(shelter)
+
+    if "district" in updates:
+        district_norm, lat, lon = _resolve_district_and_coords(
+            updates.get("district"), updates.get("latitude"), updates.get("longitude")
+        )
+        if district_norm:
+            updates["district"] = district_norm
+            if lat is not None:
+                updates["latitude"] = lat
+            if lon is not None:
+                updates["longitude"] = lon
+        else:
+            updates.pop("district", None)
 
     updates["updated_at"] = datetime.now(timezone.utc)
     await db["shelters"].update_one({"_id": shelter["_id"]}, {"$set": updates})
@@ -543,6 +590,25 @@ async def update_application_stage(
 
     pet_id = app_doc["pet_id"]
     pet_name = app_doc.get("pet_name") or "your pet"
+    note_suffix = f" Note: {payload.shelter_note}" if payload.shelter_note else ""
+
+    if target_stage == AdoptionStage.ADOPT.value:
+        shelter_name = shelter.get("name") or "the shelter"
+        location_parts = [p for p in [shelter.get("address"), shelter.get("district")] if p]
+        location_str = ", ".join(location_parts) or "our adoption center"
+        hours_str = shelter.get("operating_hours") or "Please call for pickup hours"
+        phone_str = shelter.get("contact_phone") or "shelter contact on file"
+        notif_title = f"Adoption Approved for {pet_name}!"
+        notif_message = (
+            f"Congratulations! Your adoption application for {pet_name} has been approved by {shelter_name}. "
+            f"Thank you for adopting! Visit {location_str} ({hours_str}) or call {phone_str}.{note_suffix}"
+        )
+    elif target_stage == AdoptionStage.REVIEW.value:
+        notif_title = f"Application in review for {pet_name}"
+        notif_message = f"Your adoption application for {pet_name} is now under review.{note_suffix}"
+    else:
+        notif_title = f"Application update for {pet_name}"
+        notif_message = f"Update on your adoption application for {pet_name}: not selected.{note_suffix}"
 
     # Notify adopter of stage update
     await create_notification(
@@ -550,11 +616,8 @@ async def update_application_stage(
         recipient_role="adopter",
         recipient_id=app_doc["user_id"],
         notif_type="application_stage_changed",
-        title=f"Application update for {pet_name}",
-        message=(
-            f"Your adoption application for {pet_name} is now '{target_stage}'."
-            + (f" Note: {payload.shelter_note}" if payload.shelter_note else "")
-        ),
+        title=notif_title,
+        message=notif_message,
         pet_id=pet_id,
         pet_name=pet_name,
         application_id=app_id,

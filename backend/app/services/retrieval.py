@@ -9,6 +9,11 @@ from typing import List, Dict, Any, Optional
 from pymongo.database import Database
 from pymongo.errors import PyMongoError
 from app.database.connection import get_sync_db
+from app.services.districts import (
+    compute_proximity_score,
+    compute_shelter_distance_km,
+    get_district_coords,
+)
 from app.services.embedding import generate_embedding
 from app.database.indexes import ATLAS_VECTOR_SEARCH_INDEX_NAME
 
@@ -261,11 +266,16 @@ def hybrid_search_pets(
 
     pets_col = db["pets"]
     query_vector = generate_embedding(query_text)
+    user_district = constraints.get("district")
+    has_location = bool(user_district and get_district_coords(user_district))
+    fetch_k = max(top_k * 4, 15) if has_location else top_k
 
     # 1. Strict search with all constraints
     mql_filter = build_mql_prefilter(constraints)
     logger.info("Executing hybrid search with MQL filter: %s", mql_filter)
-    results = _run_vector_or_cosine_search(pets_col, query_vector, mql_filter, top_k)
+    results = _run_vector_or_cosine_search(pets_col, query_vector, mql_filter, fetch_k)
+    if has_location and results:
+        results = _apply_proximity_ranking(results, db, user_district)
 
     # Track which adopter constraints were dropped to fill the candidate list, so
     # the scorer and UI can label these pets as near-matches rather than
@@ -278,7 +288,9 @@ def hybrid_search_pets(
         relaxed_constraints = {k: v for k, v in constraints.items() if k not in _SOFT_PREFERENCE_KEYS}
         relaxed_filter = build_mql_prefilter(relaxed_constraints)
         logger.info("Filling alternative matches with relaxed soft preferences: %s", relaxed_filter)
-        extra = _run_vector_or_cosine_search(pets_col, query_vector, relaxed_filter, top_k * 2)
+        extra = _run_vector_or_cosine_search(pets_col, query_vector, relaxed_filter, max(fetch_k, top_k * 2))
+        if has_location and extra:
+            extra = _apply_proximity_ranking(extra, db, user_district)
         seen_ids = {p.get("_id") for p in results}
         for pet in extra:
             if pet.get("_id") not in seen_ids:
@@ -299,7 +311,9 @@ def hybrid_search_pets(
         core_filter = build_mql_prefilter(core_constraints)
         if core_filter != mql_filter:
             logger.info("Filling remaining alternative matches with core safety/species filter: %s", core_filter)
-            extra = _run_vector_or_cosine_search(pets_col, query_vector, core_filter, top_k * 2)
+            extra = _run_vector_or_cosine_search(pets_col, query_vector, core_filter, max(fetch_k, top_k * 2))
+            if has_location and extra:
+                extra = _apply_proximity_ranking(extra, db, user_district)
             seen_ids = {p.get("_id") for p in results}
             for pet in extra:
                 if pet.get("_id") not in seen_ids:
@@ -322,23 +336,79 @@ def hybrid_search_pets(
     return finalized
 
 
-def _attach_shelter_metadata(pets: List[Dict[str, Any]], db: Database) -> List[Dict[str, Any]]:
-    """Enrich candidate pet dicts with shelter_name & shelter_city if shelters collection exists."""
+def _load_shelter_docs_map(pets: List[Dict[str, Any]], db: Database) -> Dict[str, Dict[str, Any]]:
+    """Batch-load shelter docs for candidate pets, tolerating minimal test DB mocks."""
     shelter_ids = list({p.get("shelter_id") for p in pets if p.get("shelter_id")})
     if not shelter_ids:
-        return pets
+        return {}
     try:
         shelters_col = db["shelters"]
-        docs = list(shelters_col.find({"_id": {"$in": shelter_ids}}, {"name": 1, "city": 1}))
+        try:
+            docs = list(
+                shelters_col.find(
+                    {"_id": {"$in": shelter_ids}},
+                    {"name": 1, "city": 1, "district": 1, "latitude": 1, "longitude": 1},
+                )
+            )
+        except TypeError:
+            docs = list(shelters_col.find({"_id": {"$in": shelter_ids}}))
     except (KeyError, TypeError, AttributeError):
+        return {}
+
+    return {d["_id"]: d for d in docs if "_id" in d}
+
+
+def _apply_proximity_ranking(
+    pets: List[Dict[str, Any]],
+    db: Database,
+    user_district: Optional[str],
+) -> List[Dict[str, Any]]:
+    """
+    Blend semantic suitability score (75%) with district proximity (25%)
+    and attach `distance_km` and `shelter_district` onto each candidate.
+    """
+    if not pets or not user_district:
         return pets
 
-    smap = {d["_id"]: d for d in docs if "_id" in d}
+    smap = _load_shelter_docs_map(pets, db)
+    for pet in pets:
+        sid = pet.get("shelter_id")
+        shelter_doc = smap.get(sid) if sid else None
+        if shelter_doc:
+            pet["shelter_name"] = shelter_doc.get("name")
+            pet["shelter_city"] = shelter_doc.get("city")
+            pet["shelter_district"] = shelter_doc.get("district")
+            dist_km = compute_shelter_distance_km(user_district, shelter_doc)
+            if dist_km is not None:
+                vec_score = max(0.0, min(1.0, float(pet.get("score") or 0.0)))
+                prox_score = compute_proximity_score(dist_km)
+                pet["distance_km"] = dist_km
+                pet["vector_score"] = round(vec_score, 4)
+                pet["proximity_score"] = round(prox_score, 4)
+                pet["score"] = round(0.75 * vec_score + 0.25 * prox_score, 4)
+
+    pets.sort(
+        key=lambda p: (
+            float(p.get("score") or 0.0),
+            -(p.get("distance_km") if p.get("distance_km") is not None else 9999.0),
+        ),
+        reverse=True,
+    )
+    return pets
+
+
+def _attach_shelter_metadata(pets: List[Dict[str, Any]], db: Database) -> List[Dict[str, Any]]:
+    """Enrich candidate pet dicts with shelter_name, shelter_city, and shelter_district."""
+    smap = _load_shelter_docs_map(pets, db)
+    if not smap:
+        return pets
+
     for p in pets:
         sid = p.get("shelter_id")
         if sid and sid in smap:
             p["shelter_name"] = smap[sid].get("name")
             p["shelter_city"] = smap[sid].get("city")
+            p["shelter_district"] = smap[sid].get("district")
     return pets
 
 
@@ -371,4 +441,14 @@ def get_newest_available_pets(
         p.pop("embedding", None)
         p.setdefault("score", 0.9)
         cleaned.append(p)
-    return _attach_shelter_metadata(cleaned, db)
+    cleaned = _attach_shelter_metadata(cleaned, db)
+    user_district = constraints.get("district")
+    if user_district and get_district_coords(user_district):
+        smap = _load_shelter_docs_map(cleaned, db)
+        for p in cleaned:
+            sid = p.get("shelter_id")
+            if sid and sid in smap:
+                dist_km = compute_shelter_distance_km(user_district, smap[sid])
+                if dist_km is not None:
+                    p["distance_km"] = dist_km
+    return cleaned

@@ -18,19 +18,43 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Pets
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuAnchorType
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.font.FontWeight
+import com.pawfect.app.data.model.AdoptionStatusResponseDto
+import com.pawfect.app.data.model.PetDto
+import java.util.Locale
+import kotlin.math.roundToInt
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -258,4 +282,419 @@ fun PawSkeleton(
             shape = shape
         )
     )
+}
+
+/** Shared read-only district dropdown used across adopter & shelter forms. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DistrictDropdownField(
+    selectedDistrict: String,
+    districts: List<String>,
+    onDistrictSelected: (String) -> Unit,
+    label: String = "Nearest District",
+    modifier: Modifier = Modifier
+) {
+    var expanded by remember { mutableStateOf(false) }
+    ExposedDropdownMenuBox(
+        expanded = expanded,
+        onExpandedChange = { expanded = !expanded },
+        modifier = modifier
+    ) {
+        OutlinedTextField(
+            value = selectedDistrict,
+            onValueChange = {},
+            readOnly = true,
+            label = { Text(label) },
+            placeholder = { Text("Select district") },
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+            shape = MaterialTheme.shapes.small,
+            modifier = Modifier
+                .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                .fillMaxWidth()
+        )
+        ExposedDropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false }
+        ) {
+            districts.forEach { option ->
+                DropdownMenuItem(
+                    text = { Text(option) },
+                    onClick = {
+                        onDistrictSelected(option)
+                        expanded = false
+                    }
+                )
+            }
+        }
+    }
+}
+
+/** Formats a pet's shelter district and distance into a compact display label. */
+fun formatPetDistanceLabel(pet: PetDto): String? {
+    val place = pet.shelterDistrict?.takeIf { it.isNotBlank() }
+        ?: pet.shelterCity?.takeIf { it.isNotBlank() }
+    val km = pet.distanceKm
+    return when {
+        km != null && km < 1.0 -> if (place != null) "$place · Same district" else "Same district"
+        km != null -> if (place != null) "$place · ~${km.roundToInt()} km away" else "~${km.roundToInt()} km away"
+        else -> place
+    }
+}
+
+private val TIME_TOKEN_REGEX = Regex("""\b(\d{1,2}):(\d{2})\s*(AM|PM)\b""", RegexOption.IGNORE_CASE)
+
+private fun parseOperatingHoursPair(raw: String): Pair<Pair<Int, Int>?, Pair<Int, Int>?> {
+    val matches = TIME_TOKEN_REGEX.findAll(raw).toList()
+    if (matches.size < 2) return null to null
+    fun to24(m: MatchResult): Pair<Int, Int> {
+        val h12 = m.groupValues[1].toIntOrNull()?.coerceIn(1, 12) ?: 9
+        val min = m.groupValues[2].toIntOrNull()?.coerceIn(0, 59) ?: 0
+        val isPm = m.groupValues[3].equals("PM", ignoreCase = true)
+        val h24 = when {
+            isPm && h12 != 12 -> h12 + 12
+            !isPm && h12 == 12 -> 0
+            else -> h12
+        }
+        return h24 to min
+    }
+    return to24(matches[0]) to to24(matches[1])
+}
+
+private fun formatTime12h(hour24: Int, minute: Int): String {
+    val amPm = if (hour24 >= 12) "PM" else "AM"
+    val h12 = when {
+        hour24 == 0 -> 12
+        hour24 > 12 -> hour24 - 12
+        else -> hour24
+    }
+    return String.format(Locale.US, "%02d:%02d %s", h12, minute, amPm)
+}
+
+/**
+ * Structured Material 3 TimePicker range selector for shelter operating hours.
+ * Replaces free-text entry and emits `"hh:mm AM - hh:mm PM"`.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun OperatingHoursTimeRangePicker(
+    operatingHours: String,
+    onOperatingHoursChange: (String) -> Unit,
+    label: String = "Operating Hours *",
+    modifier: Modifier = Modifier
+) {
+    val (parsedOpen, parsedClose) = remember(operatingHours) { parseOperatingHoursPair(operatingHours) }
+    var openTime by remember(operatingHours) { mutableStateOf(parsedOpen) }
+    var closeTime by remember(operatingHours) { mutableStateOf(parsedClose) }
+    var pickingOpening by remember { mutableStateOf<Boolean?>(null) }
+
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            TimeSlotChip(
+                caption = "Opens",
+                timeText = openTime?.let { formatTime12h(it.first, it.second) } ?: "Select time",
+                isSelected = openTime != null,
+                onClick = { pickingOpening = true },
+                modifier = Modifier.weight(1f)
+            )
+            TimeSlotChip(
+                caption = "Closes",
+                timeText = closeTime?.let { formatTime12h(it.first, it.second) } ?: "Select time",
+                isSelected = closeTime != null,
+                onClick = { pickingOpening = false },
+                modifier = Modifier.weight(1f)
+            )
+        }
+        if (openTime != null && closeTime != null) {
+            Text(
+                text = "Hours: ${formatTime12h(openTime!!.first, openTime!!.second)} - ${formatTime12h(closeTime!!.first, closeTime!!.second)}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.primary
+            )
+        } else if (operatingHours.isNotBlank()) {
+            Text(
+                text = "Current: $operatingHours (tap Opens & Closes to update)",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+
+    val isOpening = pickingOpening
+    if (isOpening != null) {
+        val initial = if (isOpening) (openTime ?: (9 to 0)) else (closeTime ?: (18 to 0))
+        val pickerState = rememberTimePickerState(
+            initialHour = initial.first,
+            initialMinute = initial.second,
+            is24Hour = false
+        )
+        AlertDialog(
+            onDismissRequest = { pickingOpening = null },
+            title = { Text(if (isOpening) "Select Opening Time" else "Select Closing Time") },
+            text = { TimePicker(state = pickerState) },
+            confirmButton = {
+                Button(onClick = {
+                    val chosen = pickerState.hour to pickerState.minute
+                    val nextOpen = if (isOpening) chosen else openTime
+                    val nextClose = if (isOpening) closeTime else chosen
+                    openTime = nextOpen
+                    closeTime = nextClose
+                    if (nextOpen != null && nextClose != null) {
+                        onOperatingHoursChange(
+                            "${formatTime12h(nextOpen.first, nextOpen.second)} - ${formatTime12h(nextClose.first, nextClose.second)}"
+                        )
+                    }
+                    pickingOpening = null
+                }) {
+                    Text("Confirm")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pickingOpening = null }) { Text("Cancel") }
+            }
+        )
+    }
+}
+
+@Composable
+private fun TimeSlotChip(
+    caption: String,
+    timeText: String,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier.clickable(onClick = onClick),
+        shape = MaterialTheme.shapes.small,
+        color = if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
+        else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Schedule,
+                contentDescription = null,
+                tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp)
+            )
+            Column {
+                Text(
+                    text = caption,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = timeText,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Displays shelter pickup details (location + maps directions, operating hours,
+ * phone call action) and a thank-you message when an adoption is approved.
+ */
+@Composable
+fun ShelterApprovalDetailsCard(
+    application: AdoptionStatusResponseDto,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val petName = application.petName ?: "your companion"
+    val isApproved = application.stageStatus.equals("adopt", ignoreCase = true)
+
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (isApproved) {
+            Surface(
+                shape = MaterialTheme.shapes.large,
+                color = MaterialTheme.colorScheme.primaryContainer,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(14.dp),
+                    verticalAlignment = Alignment.Top,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Favorite,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            text = "Thank you for adopting $petName!",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                        Text(
+                            text = application.thankYouMessage
+                                ?: "We are thrilled that $petName has found a loving forever home with you.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    }
+                }
+            }
+        }
+
+        val locationLine = listOfNotNull(
+            application.shelterAddress?.takeIf { it.isNotBlank() },
+            application.shelterDistrict?.takeIf { it.isNotBlank() }
+        ).joinToString(", ")
+
+        if (!application.shelterName.isNullOrBlank() || locationLine.isNotBlank() ||
+            !application.shelterOperatingHours.isNullOrBlank() || !application.shelterPhone.isNullOrBlank()
+        ) {
+            Surface(
+                shape = MaterialTheme.shapes.large,
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = application.shelterName ?: "Adoption Center Details",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+
+                    if (locationLine.isNotBlank()) {
+                        Row(
+                            verticalAlignment = Alignment.Top,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.LocationOn,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = locationLine,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+
+                    application.shelterOperatingHours?.takeIf { it.isNotBlank() }?.let { hours ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Schedule,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "Hours: $hours",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+
+                    application.shelterPhone?.takeIf { it.isNotBlank() }?.let { phone ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Call,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "Phone: $phone",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (locationLine.isNotBlank() ||
+                            (application.shelterLatitude != null && application.shelterLongitude != null)
+                        ) {
+                            OutlinedButton(
+                                onClick = {
+                                    val query = Uri.encode(
+                                        listOfNotNull(application.shelterName, locationLine.takeIf { it.isNotBlank() })
+                                            .joinToString(", ")
+                                    )
+                                    val geoUri = if (application.shelterLatitude != null && application.shelterLongitude != null) {
+                                        Uri.parse("geo:${application.shelterLatitude},${application.shelterLongitude}?q=$query")
+                                    } else {
+                                        Uri.parse("geo:0,0?q=$query")
+                                    }
+                                    val opened = runCatching {
+                                        context.startActivity(Intent(Intent.ACTION_VIEW, geoUri))
+                                    }.isSuccess
+                                    if (!opened) {
+                                        runCatching {
+                                            context.startActivity(
+                                                Intent(
+                                                    Intent.ACTION_VIEW,
+                                                    Uri.parse("https://www.google.com/maps/search/?api=1&query=$query")
+                                                )
+                                            )
+                                        }
+                                    }
+                                },
+                                modifier = Modifier.weight(1f),
+                                shape = MaterialTheme.shapes.medium
+                            ) {
+                                Icon(Icons.Filled.LocationOn, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.size(6.dp))
+                                Text("Directions")
+                            }
+                        }
+
+                        application.shelterPhone?.takeIf { it.isNotBlank() }?.let { phone ->
+                            Button(
+                                onClick = {
+                                    runCatching {
+                                        context.startActivity(
+                                            Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phone"))
+                                        )
+                                    }
+                                },
+                                modifier = Modifier.weight(1f),
+                                shape = MaterialTheme.shapes.medium
+                            ) {
+                                Icon(Icons.Filled.Call, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.size(6.dp))
+                                Text("Call Shelter")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }

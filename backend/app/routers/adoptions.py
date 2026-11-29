@@ -42,6 +42,14 @@ class AdoptionStatusResponse(BaseModel):
     pet_id: str
     pet_name: Optional[str] = None
     shelter_id: Optional[str] = None
+    shelter_name: Optional[str] = None
+    shelter_address: Optional[str] = None
+    shelter_district: Optional[str] = None
+    shelter_phone: Optional[str] = None
+    shelter_operating_hours: Optional[str] = None
+    shelter_latitude: Optional[float] = None
+    shelter_longitude: Optional[float] = None
+    thank_you_message: Optional[str] = None
     stage_status: AdoptionStage
     applicant_name: str
     shelter_note: Optional[str] = None
@@ -50,6 +58,32 @@ class AdoptionStatusResponse(BaseModel):
     stage_history: List[StageHistoryEntry] = Field(default_factory=list)
     submitted_at: datetime
     updated_at: datetime
+
+
+async def _load_shelters_map(db: Any, shelter_ids: List[str]) -> Dict[str, Dict[str, Any]]:
+    """Batch-load shelter contact/location metadata, tolerating minimal fake DBs."""
+    clean_ids = [sid for sid in shelter_ids if sid]
+    if not clean_ids:
+        return {}
+    try:
+        shelters_col = db["shelters"]
+        cursor = shelters_col.find(
+            {"_id": {"$in": clean_ids}},
+            {
+                "name": 1,
+                "address": 1,
+                "district": 1,
+                "city": 1,
+                "contact_phone": 1,
+                "operating_hours": 1,
+                "latitude": 1,
+                "longitude": 1,
+            },
+        )
+        docs = await cursor.to_list(length=len(clean_ids))
+        return {d["_id"]: d for d in docs if "_id" in d}
+    except (KeyError, TypeError, AttributeError):
+        return {}
 
 
 async def _snapshot_applicant_lifestyle(db: Any, user_doc: Dict[str, Any], user_id: str) -> Dict[str, Any]:
@@ -75,13 +109,33 @@ async def _snapshot_applicant_lifestyle(db: Any, user_doc: Dict[str, Any], user_
     return {k: v for k, v in lifestyle.items() if v is not None}
 
 
-def _app_doc_to_status_response(app_doc: Dict[str, Any], pet_name: Optional[str]) -> AdoptionStatusResponse:
+def _app_doc_to_status_response(
+    app_doc: Dict[str, Any],
+    pet_name: Optional[str],
+    shelter_doc: Optional[Dict[str, Any]] = None,
+) -> AdoptionStatusResponse:
+    resolved_pet_name = pet_name or app_doc.get("pet_name") or "your companion"
+    stage_val = app_doc["stage_status"]
+    stage_str = stage_val.value if isinstance(stage_val, AdoptionStage) else str(stage_val)
+    thank_you = (
+        f"Thank you for adopting {resolved_pet_name} and giving them a loving forever home!"
+        if stage_str == AdoptionStage.ADOPT.value
+        else None
+    )
     return AdoptionStatusResponse(
         application_id=app_doc["_id"],
         user_id=app_doc["user_id"],
         pet_id=app_doc["pet_id"],
         pet_name=pet_name or app_doc.get("pet_name"),
         shelter_id=app_doc.get("shelter_id"),
+        shelter_name=shelter_doc.get("name") if shelter_doc else None,
+        shelter_address=shelter_doc.get("address") if shelter_doc else None,
+        shelter_district=(shelter_doc.get("district") or shelter_doc.get("city")) if shelter_doc else None,
+        shelter_phone=shelter_doc.get("contact_phone") if shelter_doc else None,
+        shelter_operating_hours=shelter_doc.get("operating_hours") if shelter_doc else None,
+        shelter_latitude=shelter_doc.get("latitude") if shelter_doc else None,
+        shelter_longitude=shelter_doc.get("longitude") if shelter_doc else None,
+        thank_you_message=thank_you,
         stage_status=app_doc["stage_status"],
         applicant_name=app_doc["applicant_name"],
         shelter_note=app_doc.get("shelter_note"),
@@ -192,7 +246,12 @@ async def apply_adoption(
             applicant_name=request.applicant_name,
         )
 
-    return _app_doc_to_status_response(app_record.model_dump(by_alias=True), pet.name)
+    shelter_map = await _load_shelters_map(db, [shelter_id] if shelter_id else [])
+    return _app_doc_to_status_response(
+        app_record.model_dump(by_alias=True),
+        pet.name,
+        shelter_doc=shelter_map.get(shelter_id) if shelter_id else None,
+    )
 
 
 @router.get(
@@ -220,10 +279,19 @@ async def list_my_applications(
         .limit(limit)
     )
     docs = await cursor.to_list(length=limit)
+    shelter_ids = list({d.get("shelter_id") for d in docs if d.get("shelter_id")})
+    shelter_map = await _load_shelters_map(db, shelter_ids)
 
     results: List[AdoptionStatusResponse] = []
     for app_doc in docs:
-        results.append(_app_doc_to_status_response(app_doc, app_doc.get("pet_name")))
+        sid = app_doc.get("shelter_id")
+        results.append(
+            _app_doc_to_status_response(
+                app_doc,
+                app_doc.get("pet_name"),
+                shelter_doc=shelter_map.get(sid) if sid else None,
+            )
+        )
     return results
 
 
@@ -250,7 +318,13 @@ async def get_adoption_status(id: str, current_user_id: str = Depends(get_curren
         if pet_doc:
             pet_name = pet_doc.get("name")
 
-    return _app_doc_to_status_response(app_doc, pet_name)
+    sid = app_doc.get("shelter_id")
+    shelter_map = await _load_shelters_map(db, [sid] if sid else [])
+    return _app_doc_to_status_response(
+        app_doc,
+        pet_name,
+        shelter_doc=shelter_map.get(sid) if sid else None,
+    )
 
 
 @router.get("/user/{user_id}/pet/{pet_id}", response_model=Optional[AdoptionStatusResponse], summary="Check User Application for Pet")
@@ -278,4 +352,10 @@ async def get_user_pet_application(
         if pet_doc:
             pet_name = pet_doc.get("name")
 
-    return _app_doc_to_status_response(app_doc, pet_name)
+    sid = app_doc.get("shelter_id")
+    shelter_map = await _load_shelters_map(db, [sid] if sid else [])
+    return _app_doc_to_status_response(
+        app_doc,
+        pet_name,
+        shelter_doc=shelter_map.get(sid) if sid else None,
+    )

@@ -83,4 +83,76 @@ class ApiDtoSerializationTest {
         assertEquals(true, response.hasOtherPets)
         assertEquals(2, response.energyBudget)
     }
+
+    @Test
+    fun petAndAuthDistrictFieldsDecodeAndEncodeCorrectly() {
+        val pet = json.decodeFromString<PetDto>(
+            """
+            {
+              "_id": "pet_loc_1",
+              "name": "Kaju",
+              "species": "dog",
+              "breed": "Beagle",
+              "age_months": 18,
+              "gender": "Female",
+              "size": "small",
+              "energy_level": 3,
+              "good_with_kids": true,
+              "good_with_other_pets": true,
+              "housing_requirement": "apartment",
+              "bio_text": "Gentle dog.",
+              "shelter_district": "Indiranagar",
+              "distance_km": 4.2
+            }
+            """.trimIndent()
+        )
+        assertEquals("Indiranagar", pet.shelterDistrict)
+        assertEquals(4.2, pet.distanceKm ?: 0.0, 0.001)
+
+        val signupReq = ShelterSignupRequestDto(
+            name = "Nearby Shelter",
+            email = "nearby@shelter.org",
+            password = "Password123!",
+            contactPhone = "+91-9876543210",
+            address = "10 Main Rd",
+            district = "Whitefield",
+            city = "Bengaluru",
+            state = "Karnataka"
+        )
+        val encoded = json.encodeToJsonElement(ShelterSignupRequestDto.serializer(), signupReq).jsonObject
+        assertEquals("Whitefield", encoded.getValue("district").jsonPrimitive.content)
+
+        val districts = json.decodeFromString<DistrictsResponseDto>(
+            """{"districts":["Indiranagar","Whitefield"]}"""
+        )
+        assertEquals(listOf("Indiranagar", "Whitefield"), districts.districts)
+
+        val approval = json.decodeFromString<AdoptionStatusResponseDto>(
+            """
+            {
+              "application_id": "app_9",
+              "user_id": "u_9",
+              "pet_id": "p_9",
+              "pet_name": "Milo",
+              "shelter_id": "s_1",
+              "shelter_name": "Indiranagar Paws",
+              "shelter_address": "44, 12th Main Road",
+              "shelter_district": "Indiranagar",
+              "shelter_phone": "+91-80-5550-0101",
+              "shelter_operating_hours": "09:00 AM - 06:00 PM",
+              "shelter_latitude": 12.9716,
+              "shelter_longitude": 77.6412,
+              "thank_you_message": "Thank you for adopting Milo!",
+              "stage_status": "adopt",
+              "applicant_name": "Aarav",
+              "submitted_at": "2026-11-28T09:00:00Z",
+              "updated_at": "2026-11-29T10:00:00Z"
+            }
+            """.trimIndent()
+        )
+        assertEquals("44, 12th Main Road", approval.shelterAddress)
+        assertEquals("09:00 AM - 06:00 PM", approval.shelterOperatingHours)
+        assertEquals("+91-80-5550-0101", approval.shelterPhone)
+        assertEquals("Thank you for adopting Milo!", approval.thankYouMessage)
+    }
 }

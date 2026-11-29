@@ -134,6 +134,8 @@ class PetResponse(Pet):
     embedding: Optional[List[float]] = Field(default=None, exclude=True)
     shelter_name: Optional[str] = Field(default=None, description="Display name of the listing shelter")
     shelter_city: Optional[str] = Field(default=None, description="City of the listing shelter")
+    shelter_district: Optional[str] = Field(default=None, description="District of the listing shelter")
+    distance_km: Optional[float] = Field(default=None, description="Approximate distance in km from adopter's district")
 
     # Match-quality disclosure. Set by retrieval when a soft preference had to be
     # dropped to include this pet, so clients can label it a near match.

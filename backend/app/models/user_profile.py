@@ -17,6 +17,7 @@ class UserProfile(BaseModel):
     has_children: Optional[bool] = Field(None, description="Whether user household includes children")
     has_other_pets: Optional[bool] = Field(None, description="Whether user already has resident pets")
     energy_budget: Optional[int] = Field(None, ge=1, le=5, description="Self-reported activity energy budget (1-5)")
+    district: Optional[str] = Field(None, description="Selected nearest service district")
     saved_pets: List[str] = Field(default_factory=list, description="List of favorited Pet _id references")
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
