@@ -6,6 +6,7 @@ PawFect FastAPI Application.
 import asyncio
 import logging
 from contextlib import asynccontextmanager
+from pathlib import Path
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -78,6 +79,18 @@ app.include_router(notifications_router, prefix="/api/v1")
 
 # Serve uploaded pet photos in dev
 app.mount("/uploads", StaticFiles(directory=str(ensure_upload_dir())), name="uploads")
+
+# Bundled demo photos. The seed references these as /static/pet_photos/<file>,
+# so the demo carries its own images instead of depending on an external CDN.
+_PET_PHOTO_DIR = Path(__file__).resolve().parent.parent / "assets" / "pet_photos"
+if _PET_PHOTO_DIR.is_dir():
+    app.mount(
+        "/static/pet_photos",
+        StaticFiles(directory=str(_PET_PHOTO_DIR)),
+        name="pet_photos",
+    )
+else:
+    logger.warning("Bundled pet photos not found at %s; demo images will 404.", _PET_PHOTO_DIR)
 
 
 @app.get("/health", tags=["Health"])
