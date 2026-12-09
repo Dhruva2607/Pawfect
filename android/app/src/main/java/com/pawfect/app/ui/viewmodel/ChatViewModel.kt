@@ -228,6 +228,23 @@ class ChatViewModel @Inject constructor(
                     )
                 }
                 persistMessages()
+            } finally {
+                // If the SSE stream ends without a terminal Done/Error event
+                // (offline drop, silent close) or the turn is cancelled, clear the
+                // typing flag and un-stick the placeholder so the chat can recover.
+                _uiState.update { state ->
+                    val messages = state.messages.map { msg ->
+                        when {
+                            msg.isStreaming && msg.text.isEmpty() -> msg.copy(
+                                text = "The matchmaker stopped responding. Please try again.",
+                                isStreaming = false
+                            )
+                            msg.isStreaming -> msg.copy(isStreaming = false)
+                            else -> msg
+                        }
+                    }
+                    state.copy(isTyping = false, messages = messages)
+                }
             }
         }
     }

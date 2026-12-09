@@ -9,6 +9,7 @@ import com.pawfect.app.data.model.UserProfileUpdateDto
 import com.pawfect.app.data.repository.AuthRepository
 import com.pawfect.app.data.repository.DEFAULT_SERVICE_DISTRICTS
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -40,8 +41,9 @@ class AuthViewModel @Inject constructor(
     }
 
     fun login(email: String, password: String) {
+        if (_uiState.value.isLoading) return
         val normalizedEmail = email.trim().lowercase()
-        if (!android.util.Patterns.EMAIL_ADDRESS.matcher(normalizedEmail).matches()) {
+        if (!androidx.core.util.PatternsCompat.EMAIL_ADDRESS.matcher(normalizedEmail).matches()) {
             _uiState.update { it.copy(error = "Enter a valid email address.") }
             return
         }
@@ -55,6 +57,8 @@ class AuthViewModel @Inject constructor(
             try {
                 repository.login(AuthRequestDto(email = normalizedEmail, password = password))
                 _uiState.update { it.copy(isLoading = false, session = repository.currentSession()) }
+            } catch (error: CancellationException) {
+                throw error
             } catch (error: Exception) {
                 _uiState.update {
                     it.copy(
@@ -67,12 +71,13 @@ class AuthViewModel @Inject constructor(
     }
 
     fun startSignUpAccount(name: String, email: String, password: String) {
+        if (_uiState.value.isLoading) return
         val normalizedEmail = email.trim().lowercase()
         if (name.isBlank()) {
             _uiState.update { it.copy(error = "Enter your name to create an account.") }
             return
         }
-        if (!android.util.Patterns.EMAIL_ADDRESS.matcher(normalizedEmail).matches()) {
+        if (!androidx.core.util.PatternsCompat.EMAIL_ADDRESS.matcher(normalizedEmail).matches()) {
             _uiState.update { it.copy(error = "Enter a valid email address.") }
             return
         }
@@ -92,6 +97,8 @@ class AuthViewModel @Inject constructor(
                     )
                 )
                 _uiState.update { it.copy(isLoading = false, signUpStep = 1) }
+            } catch (error: CancellationException) {
+                throw error
             } catch (error: Exception) {
                 _uiState.update {
                     it.copy(
@@ -137,6 +144,8 @@ class AuthViewModel @Inject constructor(
                         signUpStep = 6
                     )
                 }
+            } catch (error: CancellationException) {
+                throw error
             } catch (error: Exception) {
                 _uiState.update {
                     it.copy(
@@ -174,6 +183,8 @@ class AuthViewModel @Inject constructor(
             try {
                 repository.updateProfileAnswer(userId, update)
                 _uiState.update { it.copy(isLoading = false, signUpStep = nextStep) }
+            } catch (error: CancellationException) {
+                throw error
             } catch (error: Exception) {
                 _uiState.update {
                     it.copy(

@@ -68,6 +68,15 @@ fun ShelterDashboardScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
             contentPadding = PaddingValues(vertical = 12.dp)
         ) {
+            if (uiState.error != null) {
+                item {
+                    Text(
+                        uiState.error!!,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(vertical = 4.dp)
+                    )
+                }
+            }
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -103,7 +112,8 @@ fun ShelterDashboardScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable {
-                                notif.applicationId?.let(onOpenApplicationDetail) ?: onOpenNotifications()
+                                if (notif.applicationId != null) onOpenApplicationDetail(notif.applicationId)
+                                else onOpenNotifications()
                             },
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f))
                     ) {

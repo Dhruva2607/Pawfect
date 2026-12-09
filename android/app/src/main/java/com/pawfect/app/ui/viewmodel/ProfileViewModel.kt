@@ -10,6 +10,7 @@ import com.pawfect.app.data.model.UserProfileDto
 import com.pawfect.app.data.repository.DEFAULT_SERVICE_DISTRICTS
 import com.pawfect.app.data.repository.PetRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -59,6 +60,8 @@ class ProfileViewModel @Inject constructor(
                         districts = districts
                     )
                 }
+            } catch (error: CancellationException) {
+                throw error
             } catch (error: Exception) {
                 _uiState.update {
                     it.copy(
@@ -112,6 +115,8 @@ class ProfileViewModel @Inject constructor(
                         message = "Your profile has been updated."
                     )
                 }
+            } catch (error: CancellationException) {
+                throw error
             } catch (error: Exception) {
                 _uiState.update {
                     it.copy(

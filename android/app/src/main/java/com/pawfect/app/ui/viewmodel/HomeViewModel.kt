@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -50,12 +51,17 @@ class HomeViewModel @Inject constructor(
                     emptyList()
                 }
                 notificationHelper.notifyUnreadAdopterUpdates(notifs)
-                _uiState.value = HomeUiState(
-                    isLoading = false,
-                    pets = pets,
-                    notifications = notifs,
-                    unreadCount = notifs.count { !it.read }
-                )
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        pets = pets,
+                        notifications = notifs,
+                        unreadCount = notifs.count { !it.read },
+                        error = null
+                    )
+                }
+            } catch (error: CancellationException) {
+                throw error
             } catch (error: Exception) {
                 _uiState.update {
                     it.copy(

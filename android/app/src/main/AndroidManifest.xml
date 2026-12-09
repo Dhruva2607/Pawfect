@@ -8,7 +8,7 @@
 
     <application
         android:name=".PawFectApplication"
-        android:allowBackup="true"
+        android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:label="PawFect"
         android:roundIcon="@mipmap/ic_launcher"

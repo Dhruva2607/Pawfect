@@ -6,6 +6,7 @@ import com.pawfect.app.data.local.SessionManager
 import com.pawfect.app.data.model.PetDto
 import com.pawfect.app.data.repository.PetRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -48,6 +49,8 @@ class PetDetailViewModel @Inject constructor(
                         isFavorited = pet.id in savedPets
                     )
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _uiState.update {
                     it.copy(
@@ -70,6 +73,8 @@ class PetDetailViewModel @Inject constructor(
             try {
                 val resp = petRepository.toggleFavorite(userId, currentPet.id)
                 _uiState.update { it.copy(isFavorited = resp.isFavorited) }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _uiState.update {
                     it.copy(error = e.localizedMessage ?: "Could not update saved pets. Please try again.")
