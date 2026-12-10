@@ -78,15 +78,22 @@ class ShelterDashboardViewModel @Inject constructor(
     fun refresh() {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, error = null) }
-            val stats = repo.getStats().getOrNull() ?: ShelterStatsDto()
-            val apps = repo.getApplications().getOrNull().orEmpty().take(5)
-            val notifs = repo.getNotifications(unreadOnly = true).getOrNull().orEmpty().take(5)
+            val statsRes = repo.getStats()
+            val appsRes = repo.getApplications()
+            val notifsRes = repo.getNotifications(unreadOnly = true)
+            val stats = statsRes.getOrNull() ?: ShelterStatsDto()
+            val apps = appsRes.getOrNull().orEmpty().take(5)
+            val notifs = notifsRes.getOrNull().orEmpty().take(5)
+            val error = statsRes.exceptionOrNull()?.message
+                ?: appsRes.exceptionOrNull()?.message
+                ?: notifsRes.exceptionOrNull()?.message
             _uiState.update {
                 it.copy(
                     isLoading = false,
                     stats = stats,
                     recentApplications = apps,
-                    recentNotifications = notifs
+                    recentNotifications = notifs,
+                    error = error
                 )
             }
         }

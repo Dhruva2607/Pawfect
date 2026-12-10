@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -75,6 +76,8 @@ class AdoptionViewModel @Inject constructor(
                         )
                     }
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _uiState.update {
                     it.copy(error = e.localizedMessage ?: "Could not load this pet.")
@@ -101,6 +104,8 @@ class AdoptionViewModel @Inject constructor(
                         error = null
                     )
                 }
+            } catch (error: CancellationException) {
+                throw error
             } catch (error: Exception) {
                 _uiState.update {
                     it.copy(
@@ -157,6 +162,8 @@ class AdoptionViewModel @Inject constructor(
                         isSubmitted = true
                     )
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 val isConflict = e.message?.contains("409") == true || e.message?.contains("already submitted", ignoreCase = true) == true
                 if (isConflict) {

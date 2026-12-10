@@ -39,9 +39,19 @@ fun ShelterApplicationDetailScreen(
         }
     ) { padding ->
         val app = uiState.selectedApplication
-        if (uiState.isLoading || app == null) {
+        if (uiState.isLoading) {
             Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator()
+            }
+            return@Scaffold
+        } else if (app == null) {
+            Column(
+                modifier = Modifier.fillMaxSize().padding(padding),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(uiState.error ?: "Could not load this application.")
+                Button(onClick = { viewModel.loadDetail(appId) }) { Text("Retry") }
             }
             return@Scaffold
         }

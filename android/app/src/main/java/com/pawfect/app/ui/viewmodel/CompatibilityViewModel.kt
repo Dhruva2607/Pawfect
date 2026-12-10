@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
@@ -38,6 +39,7 @@ class CompatibilityViewModel @Inject constructor(
     val uiState: StateFlow<CompatibilityUiState> = _uiState.asStateFlow()
 
     fun evaluatePet(petId: String) {
+        if (_uiState.value.isLoading) return
         _uiState.update { it.copy(isLoading = true, error = null) }
         viewModelScope.launch {
             try {
@@ -53,22 +55,24 @@ class CompatibilityViewModel @Inject constructor(
 
                 if (existingEval != null) {
                     val pet = storedPet ?: runCatching { petRepository.getPet(petId) }.getOrNull()
-                    _uiState.update {
-                        it.copy(
-                            isLoading = false,
-                            pet = pet,
-                            evaluation = DirectEvalResponseDto(
-                                petId = existingEval.petId,
-                                petName = existingEval.petName,
-                                compatibilityScore = existingEval.compatibilityScore,
-                                pros = existingEval.pros,
-                                caveats = existingEval.caveats,
-                                reasoningSummary = existingEval.reasoningSummary,
-                                comparisonToHero = existingEval.comparisonToHero
+                    if (pet != null) {
+                        _uiState.update {
+                            it.copy(
+                                isLoading = false,
+                                pet = pet,
+                                evaluation = DirectEvalResponseDto(
+                                    petId = existingEval.petId,
+                                    petName = existingEval.petName,
+                                    compatibilityScore = existingEval.compatibilityScore,
+                                    pros = existingEval.pros,
+                                    caveats = existingEval.caveats,
+                                    reasoningSummary = existingEval.reasoningSummary,
+                                    comparisonToHero = existingEval.comparisonToHero
+                                )
                             )
-                        )
+                        }
+                        return@launch
                     }
-                    return@launch
                 }
 
                 // 2. Perform live direct evaluation if not already evaluated
@@ -120,6 +124,8 @@ class CompatibilityViewModel @Inject constructor(
                         evaluation = eval
                     )
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _uiState.update {
                     it.copy(

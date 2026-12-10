@@ -66,13 +66,12 @@ object NetworkModule {
                 val path = original.url.encodedPath
 
                 // Shelter endpoints must carry the shelter JWT; everything else is
-                // adopter-scoped. Using shelter-first precedence leaked shelter
-                // credentials onto adopter calls and broke per-user scoping.
+                // adopter-scoped and must never fall back to the shelter token, or a
+                // shelter session would leak credentials onto adopter calls.
                 val token = if (path.contains("/shelters")) {
                     shelterSessionManager.currentSession()?.token
                 } else {
                     sessionManager.currentSession()?.token
-                        ?: shelterSessionManager.currentSession()?.token
                 }
 
                 val request = original.newBuilder().apply {

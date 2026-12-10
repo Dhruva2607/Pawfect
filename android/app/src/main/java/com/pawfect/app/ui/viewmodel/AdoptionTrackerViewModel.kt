@@ -8,6 +8,7 @@ import com.pawfect.app.data.model.AdoptionStatusResponseDto
 import com.pawfect.app.data.model.NotificationDto
 import com.pawfect.app.data.repository.AdoptionRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -65,6 +66,8 @@ class AdoptionTrackerViewModel @Inject constructor(
                         error = null
                     )
                 }
+            } catch (error: CancellationException) {
+                throw error
             } catch (error: Exception) {
                 _uiState.update {
                     it.copy(

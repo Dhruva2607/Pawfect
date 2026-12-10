@@ -63,11 +63,47 @@ jobs:
       - name: Make gradlew executable
         run: chmod +x gradlew
 
+      # A cold Gradle cache occasionally fails to resolve plugins/dependencies
+      # when Maven Central or the Gradle Plugin Portal has a transient blip
+      # ("could not resolve plugin artifact"). Retry a few times so a momentary
+      # repository hiccup does not fail the whole job.
       - name: Run unit tests
-        run: ./gradlew :app:testDebugUnitTest --no-daemon
+        run: |
+          set +e
+          for attempt in 1 2 3; do
+            echo "::group::testDebugUnitTest (attempt $attempt)"
+            ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace
+            status=$?
+            echo "::endgroup::"
+            if [ $status -eq 0 ]; then
+              exit 0
+            fi
+            if [ $attempt -eq 3 ]; then
+              echo "::error::Gradle failed after 3 attempts."
+              exit 1
+            fi
+            echo "Attempt $attempt failed; retrying in 20s..."
+            sleep 20
+          done
 
       - name: Assemble debug APK
-        run: ./gradlew :app:assembleDebug --no-daemon
+        run: |
+          set +e
+          for attempt in 1 2 3; do
+            echo "::group::assembleDebug (attempt $attempt)"
+            ./gradlew :app:assembleDebug --no-daemon --stacktrace
+            status=$?
+            echo "::endgroup::"
+            if [ $status -eq 0 ]; then
+              exit 0
+            fi
+            if [ $attempt -eq 3 ]; then
+              echo "::error::Gradle failed after 3 attempts."
+              exit 1
+            fi
+            echo "Attempt $attempt failed; retrying in 20s..."
+            sleep 20
+          done
 
       - name: Upload test reports
         if: always()
