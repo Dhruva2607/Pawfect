@@ -22,6 +22,7 @@ data class HomeUiState(
     val pets: List<PetDto> = emptyList(),
     val notifications: List<NotificationDto> = emptyList(),
     val unreadCount: Int = 0,
+    val isRefreshingNotifications: Boolean = false,
     val error: String? = null
 )
 
@@ -46,7 +47,9 @@ class HomeViewModel @Inject constructor(
                 val session = sessionManager.currentSession()
                 val pets = petRepository.listPets(district = session?.district)
                 val notifs = if (session != null) {
-                    runCatching { adoptionRepository.getNotifications() }.getOrDefault(emptyList())
+                    runCatching { adoptionRepository.getNotifications() }
+                        .getOrDefault(emptyList())
+                        .filter { it.title.contains("Approved", ignoreCase = true) }
                 } else {
                     emptyList()
                 }
@@ -69,6 +72,30 @@ class HomeViewModel @Inject constructor(
                         error = error.localizedMessage ?: "Could not load pets. Check your connection and retry."
                     )
                 }
+            }
+        }
+    }
+
+    fun refreshNotifications() {
+        val session = sessionManager.currentSession() ?: return
+        _uiState.update { it.copy(isRefreshingNotifications = true) }
+        viewModelScope.launch {
+            try {
+                val notifs = runCatching { adoptionRepository.getNotifications() }
+                    .getOrDefault(emptyList())
+                    .filter { it.title.contains("Approved", ignoreCase = true) }
+                notificationHelper.notifyUnreadAdopterUpdates(notifs)
+                _uiState.update {
+                    it.copy(
+                        notifications = notifs,
+                        unreadCount = notifs.count { n -> !n.read },
+                        isRefreshingNotifications = false
+                    )
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                _uiState.update { it.copy(isRefreshingNotifications = false) }
             }
         }
     }

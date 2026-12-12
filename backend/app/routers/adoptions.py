@@ -8,7 +8,7 @@ compatibility_score, record stage_history, and notify the owning shelter in real
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app.database.connection import get_async_db
 from app.models.adoption_application import (
@@ -18,6 +18,7 @@ from app.models.adoption_application import (
 )
 from app.models.pet import Pet
 from app.services.adopter_auth import get_current_adopter, require_self
+from app.services.auth import normalize_and_validate_email
 from app.services.compatibility import evaluate_pet_compatibility
 from app.services.notifications import create_notification
 from app.services.rate_limit import adopter_key, apply_limiter, rate_limit
@@ -34,6 +35,11 @@ class AdoptionApplyRequest(BaseModel):
     housing_details: Optional[str] = Field(None, description="Apartment or house details, yard status")
     household_members: Optional[str] = Field(None, description="Children count, ages, other household pets")
     notes: Optional[str] = Field(None, description="Personal statement or message to shelter")
+
+    @field_validator("applicant_email")
+    @classmethod
+    def _validate_applicant_email(cls, v: str) -> str:
+        return normalize_and_validate_email(v)
 
 
 class AdoptionStatusResponse(BaseModel):

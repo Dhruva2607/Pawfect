@@ -95,7 +95,7 @@ fun PawFectNavGraph(
                 onAuthenticated = {
                     onAuthenticated()
                     navController.navigate(NavRoute.Home.route) {
-                        popUpTo(navController.graph.startDestinationId) { inclusive = true }
+                        popUpTo(navController.graph.id) { inclusive = true }
                         launchSingleTop = true
                     }
                     navController.navigate(NavRoute.Chat.route) {
@@ -206,7 +206,8 @@ fun PawFectNavGraph(
                 onBack = { navController.popBackStack() },
                 onComplete = {
                     navController.navigate(NavRoute.Matches.route) {
-                        popUpTo(NavRoute.Welcome.route) { inclusive = false }
+                        popUpTo(NavRoute.Matches.route) { inclusive = true }
+                        launchSingleTop = true
                     }
                 }
             )
@@ -242,7 +243,7 @@ fun PawFectNavGraph(
                 onAuthenticated = {
                     onShelterAuthenticated()
                     navController.navigate(NavRoute.ShelterDashboard.route) {
-                        popUpTo(navController.graph.startDestinationId) { inclusive = true }
+                        popUpTo(navController.graph.id) { inclusive = true }
                         launchSingleTop = true
                     }
                 }

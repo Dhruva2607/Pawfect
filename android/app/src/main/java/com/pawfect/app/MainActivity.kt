@@ -54,8 +54,14 @@ class MainActivity : ComponentActivity() {
                     PawFectMainScaffold(
                         isAuthenticated = sessionManager.currentSession() != null,
                         isShelterAuthenticated = shelterSessionManager.currentSession() != null,
-                        onLogout = sessionManager::logout,
-                        onShelterLogout = shelterSessionManager::logout
+                        onLogout = {
+                            sessionManager.logout()
+                            shelterSessionManager.logout()
+                        },
+                        onShelterLogout = {
+                            shelterSessionManager.logout()
+                            sessionManager.logout()
+                        }
                     )
                 }
             }

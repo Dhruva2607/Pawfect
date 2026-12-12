@@ -603,26 +603,20 @@ async def update_application_stage(
             f"Congratulations! Your adoption application for {pet_name} has been approved by {shelter_name}. "
             f"Thank you for adopting! Visit {location_str} ({hours_str}) or call {phone_str}.{note_suffix}"
         )
-    elif target_stage == AdoptionStage.REVIEW.value:
-        notif_title = f"Application in review for {pet_name}"
-        notif_message = f"Your adoption application for {pet_name} is now under review.{note_suffix}"
-    else:
-        notif_title = f"Application update for {pet_name}"
-        notif_message = f"Update on your adoption application for {pet_name}: not selected.{note_suffix}"
 
-    # Notify adopter of stage update
-    await create_notification(
-        db,
-        recipient_role="adopter",
-        recipient_id=app_doc["user_id"],
-        notif_type="application_stage_changed",
-        title=notif_title,
-        message=notif_message,
-        pet_id=pet_id,
-        pet_name=pet_name,
-        application_id=app_id,
-        applicant_name=app_doc.get("applicant_name"),
-    )
+        # Notify adopter only when the application is approved (stage == 'adopt')
+        await create_notification(
+            db,
+            recipient_role="adopter",
+            recipient_id=app_doc["user_id"],
+            notif_type="application_stage_changed",
+            title=notif_title,
+            message=notif_message,
+            pet_id=pet_id,
+            pet_name=pet_name,
+            application_id=app_id,
+            applicant_name=app_doc.get("applicant_name"),
+        )
 
     # Side effects on 'adopt': mark pet adopted + auto-decline other open applications
     if target_stage == AdoptionStage.ADOPT.value:

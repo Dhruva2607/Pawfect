@@ -65,4 +65,20 @@ class HomeViewModelTest {
         assertFalse(vm.uiState.value.isLoading)
         assertNotNull(vm.uiState.value.error)
     }
+
+    @Test
+    fun refreshNotifications_keepsOnlyApprovedNotifications() {
+        every { sessionManager.currentSession() } returns testSession()
+        coEvery { petRepository.listPets(district = null) } returns listOf(testPet())
+        val reviewNotif = testNotification(id = "n_rev").copy(title = "Application in review for Rex")
+        val approvedNotif = testNotification(id = "n_app").copy(title = "Adoption Approved for Rex!")
+        coEvery { adoptionRepository.getNotifications() } returns listOf(reviewNotif, approvedNotif)
+
+        val vm = HomeViewModel(petRepository, adoptionRepository, sessionManager, notificationHelper)
+        vm.refreshNotifications()
+
+        assertEquals(1, vm.uiState.value.notifications.size)
+        assertEquals("n_app", vm.uiState.value.notifications.first().id)
+        assertEquals(1, vm.uiState.value.unreadCount)
+    }
 }

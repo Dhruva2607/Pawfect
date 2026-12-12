@@ -5,6 +5,8 @@ import androidx.lifecycle.viewModelScope
 import com.pawfect.app.data.model.*
 import com.pawfect.app.data.repository.DEFAULT_SERVICE_DISTRICTS
 import com.pawfect.app.data.repository.ShelterRepository
+import com.pawfect.app.data.repository.extractApiErrorMessage
+import com.pawfect.app.data.repository.isValidEmailAddress
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -38,20 +40,53 @@ class ShelterAuthViewModel @Inject constructor(
     }
 
     fun login(email: String, password: String) {
+        val normalizedEmail = email.trim().lowercase()
+        if (!isValidEmailAddress(normalizedEmail)) {
+            _uiState.update { it.copy(error = "Enter a valid email address.") }
+            return
+        }
+        if (password.length < 6) {
+            _uiState.update { it.copy(error = "Password must be at least 6 characters.") }
+            return
+        }
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, error = null) }
-            repo.login(email.trim(), password)
+            repo.login(normalizedEmail, password)
                 .onSuccess { _uiState.update { it.copy(isLoading = false, isSuccess = true) } }
-                .onFailure { e -> _uiState.update { it.copy(isLoading = false, error = e.message ?: "Login failed") } }
+                .onFailure { e ->
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            error = extractApiErrorMessage(e, "Login failed")
+                        )
+                    }
+                }
         }
     }
 
     fun signUp(request: ShelterSignupRequestDto) {
+        val normalizedEmail = request.email.trim().lowercase()
+        if (!isValidEmailAddress(normalizedEmail)) {
+            _uiState.update { it.copy(error = "Enter a valid email address.") }
+            return
+        }
+        if (request.password.length < 6) {
+            _uiState.update { it.copy(error = "Password must be at least 6 characters.") }
+            return
+        }
+        val normalizedRequest = request.copy(email = normalizedEmail)
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, error = null) }
-            repo.signUp(request)
+            repo.signUp(normalizedRequest)
                 .onSuccess { _uiState.update { it.copy(isLoading = false, isSuccess = true) } }
-                .onFailure { e -> _uiState.update { it.copy(isLoading = false, error = e.message ?: "Signup failed") } }
+                .onFailure { e ->
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            error = extractApiErrorMessage(e, "Signup failed")
+                        )
+                    }
+                }
         }
     }
 }

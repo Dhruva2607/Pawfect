@@ -4,6 +4,7 @@ Uses bcrypt for password hashing and PyJWT for signed shelter tokens.
 """
 
 from datetime import datetime, timedelta, timezone
+import re
 from typing import Any, Dict, Optional
 
 import bcrypt
@@ -12,6 +13,16 @@ from fastapi import Depends, Header, HTTPException, status
 
 from app.config import JWT_ALGORITHM, JWT_EXPIRE_MINUTES, JWT_SECRET
 from app.database.connection import get_async_db
+
+EMAIL_REGEX = re.compile(r"^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$")
+
+
+def normalize_and_validate_email(email: str) -> str:
+    """Trim, lowercase, and validate standard email address format."""
+    cleaned = (email or "").strip().lower()
+    if not EMAIL_REGEX.match(cleaned):
+        raise ValueError("Please enter a valid email address (e.g. name@example.com).")
+    return cleaned
 
 
 def hash_password(password: str) -> str:

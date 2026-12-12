@@ -7,13 +7,14 @@ import hashlib
 from typing import Any, Dict, List, Optional
 from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from pymongo import ReturnDocument
 
 from app.database.connection import get_async_db
 from app.models.user_profile import UserProfile
 from app.models.pet import Pet, PetResponse
 from app.services.adopter_auth import get_current_adopter, require_self
+from app.services.auth import normalize_and_validate_email
 from app.services.districts import normalize_district
 
 router = APIRouter(prefix="/users", tags=["Users"])
@@ -42,6 +43,11 @@ class AuthRequest(BaseModel):
     energy_budget: Optional[int] = 3
     district: Optional[str] = None
 
+    @field_validator("email")
+    @classmethod
+    def _validate_email(cls, v: str) -> str:
+        return normalize_and_validate_email(v)
+
 
 class AuthResponse(BaseModel):
     user_id: str
@@ -65,6 +71,13 @@ class UserProfileUpdateRequest(BaseModel):
     has_other_pets: Optional[bool] = None
     energy_budget: Optional[int] = Field(None, ge=1, le=5)
     district: Optional[str] = None
+
+    @field_validator("email")
+    @classmethod
+    def _validate_optional_email(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return None
+        return normalize_and_validate_email(v)
 
 
 class ShelterProfileResponse(BaseModel):
@@ -125,7 +138,14 @@ async def user_login(req: AuthRequest):
 @router.post("/auth/signup", response_model=AuthResponse, summary="User Sign Up")
 async def user_signup(req: AuthRequest):
     db = get_async_db()
-    normalized_email = req.email.strip().lower()
+    normalized_email = normalize_and_validate_email(req.email)
+    existing = await db["user_profiles"].find_one({"email": normalized_email})
+    if existing:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"An account with '{normalized_email}' already exists. Please log in with that email instead.",
+        )
+
     district_norm = None
     if req.district is not None and req.district.strip():
         district_norm = normalize_district(req.district)
@@ -135,8 +155,7 @@ async def user_signup(req: AuthRequest):
                 detail=f"Unsupported district '{req.district}'. Please select a district from the list.",
             )
 
-    existing = await db["user_profiles"].find_one({"email": normalized_email})
-    user_id = existing["_id"] if existing else _user_id_for_email(normalized_email)
+    user_id = _user_id_for_email(normalized_email)
     profile = UserProfile(
         id=user_id,
         name=req.name or normalized_email.split("@")[0].capitalize(),
@@ -146,7 +165,7 @@ async def user_signup(req: AuthRequest):
         has_other_pets=req.has_other_pets if req.has_other_pets is not None else False,
         energy_budget=req.energy_budget or 3,
         district=district_norm,
-        saved_pets=existing.get("saved_pets", []) if existing else []
+        saved_pets=[],
     )
     await db["user_profiles"].update_one(
         {"_id": user_id},

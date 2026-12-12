@@ -1,5 +1,6 @@
 package com.pawfect.app.ui.screens.auth
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -44,7 +45,9 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -77,6 +80,19 @@ fun AuthScreen(
     var district by remember { mutableStateOf("") }
     val uiState by viewModel.uiState.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+
+    BackHandler(enabled = isSignUp && uiState.signUpStep >= 1) {
+        when (uiState.signUpStep) {
+            in 2..5 -> viewModel.previousSignUpStep()
+            6 -> scope.launch {
+                snackbarHostState.showSnackbar("Tap \"Continue to PawFect\" to finish setting up your profile.")
+            }
+            else -> scope.launch {
+                snackbarHostState.showSnackbar("Please complete the sign-up questions to continue.")
+            }
+        }
+    }
 
     LaunchedEffect(uiState.session) {
         if (uiState.session != null && (!isSignUp || uiState.signUpStep == 6)) {
@@ -99,16 +115,20 @@ fun AuthScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 24.dp, vertical = 12.dp)
         ) {
-            IconButton(
-                onClick = {
-                    if (isSignUp && uiState.signUpStep in 1..5) {
-                        viewModel.previousSignUpStep()
-                    } else {
-                        onBack()
+            if (!isSignUp || uiState.signUpStep == 0 || uiState.signUpStep in 2..5) {
+                IconButton(
+                    onClick = {
+                        if (isSignUp && uiState.signUpStep in 2..5) {
+                            viewModel.previousSignUpStep()
+                        } else {
+                            onBack()
+                        }
                     }
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                 }
-            ) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+            } else {
+                Spacer(Modifier.height(48.dp))
             }
             Spacer(Modifier.height(8.dp))
             Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) {

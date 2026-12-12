@@ -28,6 +28,7 @@ import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -201,11 +202,32 @@ fun HomeScreen(
     if (showNotifications) {
         AlertDialog(
             onDismissRequest = { showNotifications = false },
-            title = { Text("Notifications") },
+            title = {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Notifications")
+                    IconButton(
+                        onClick = viewModel::refreshNotifications,
+                        enabled = !state.isRefreshingNotifications
+                    ) {
+                        if (state.isRefreshingNotifications) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp
+                            )
+                        } else {
+                            Icon(Icons.Filled.Refresh, contentDescription = "Refresh notifications")
+                        }
+                    }
+                }
+            },
             text = {
                 if (state.notifications.isEmpty()) {
                     Text(
-                        "No notifications yet. You'll be notified here when a shelter reviews or approves your adoption.",
+                        "No notifications yet. You'll be notified here when a shelter approves your adoption.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

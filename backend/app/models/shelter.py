@@ -4,7 +4,9 @@ Pydantic v2 schemas for Shelter (Adoption Center) accounts and profiles.
 
 from datetime import datetime, timezone
 from typing import Optional
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
+
+from app.services.auth import normalize_and_validate_email
 
 
 class Shelter(BaseModel):
@@ -81,11 +83,21 @@ class ShelterSignupRequest(BaseModel):
     operating_hours: Optional[str] = Field(None, max_length=200)
     registration_number: Optional[str] = Field(None, max_length=100)
 
+    @field_validator("email")
+    @classmethod
+    def _validate_email(cls, v: str) -> str:
+        return normalize_and_validate_email(v)
+
 
 class ShelterLoginRequest(BaseModel):
     """Request payload for shelter login."""
     email: str = Field(..., min_length=3)
     password: str = Field(..., min_length=1)
+
+    @field_validator("email")
+    @classmethod
+    def _validate_email(cls, v: str) -> str:
+        return normalize_and_validate_email(v)
 
 
 class ShelterUpdateRequest(BaseModel):

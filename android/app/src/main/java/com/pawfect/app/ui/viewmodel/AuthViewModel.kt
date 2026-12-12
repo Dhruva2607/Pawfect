@@ -8,6 +8,8 @@ import com.pawfect.app.data.model.GeneratedProfileResponseDto
 import com.pawfect.app.data.model.UserProfileUpdateDto
 import com.pawfect.app.data.repository.AuthRepository
 import com.pawfect.app.data.repository.DEFAULT_SERVICE_DISTRICTS
+import com.pawfect.app.data.repository.extractApiErrorMessage
+import com.pawfect.app.data.repository.isValidEmailAddress
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -43,7 +45,7 @@ class AuthViewModel @Inject constructor(
     fun login(email: String, password: String) {
         if (_uiState.value.isLoading) return
         val normalizedEmail = email.trim().lowercase()
-        if (!androidx.core.util.PatternsCompat.EMAIL_ADDRESS.matcher(normalizedEmail).matches()) {
+        if (!isValidEmailAddress(normalizedEmail)) {
             _uiState.update { it.copy(error = "Enter a valid email address.") }
             return
         }
@@ -63,7 +65,7 @@ class AuthViewModel @Inject constructor(
                 _uiState.update {
                     it.copy(
                         isLoading = false,
-                        error = error.localizedMessage ?: "Unable to connect. Check your connection and try again."
+                        error = extractApiErrorMessage(error, "Unable to connect. Check your connection and try again.")
                     )
                 }
             }
@@ -77,7 +79,7 @@ class AuthViewModel @Inject constructor(
             _uiState.update { it.copy(error = "Enter your name to create an account.") }
             return
         }
-        if (!androidx.core.util.PatternsCompat.EMAIL_ADDRESS.matcher(normalizedEmail).matches()) {
+        if (!isValidEmailAddress(normalizedEmail)) {
             _uiState.update { it.copy(error = "Enter a valid email address.") }
             return
         }
@@ -103,7 +105,7 @@ class AuthViewModel @Inject constructor(
                 _uiState.update {
                     it.copy(
                         isLoading = false,
-                        error = error.localizedMessage ?: "Unable to connect. Check your connection and try again."
+                        error = extractApiErrorMessage(error, "Unable to connect. Check your connection and try again.")
                     )
                 }
             }
@@ -163,7 +165,7 @@ class AuthViewModel @Inject constructor(
 
     fun previousSignUpStep() {
         _uiState.update { state ->
-            if (state.signUpStep in 1..5) state.copy(signUpStep = state.signUpStep - 1, error = null)
+            if (state.signUpStep in 2..5) state.copy(signUpStep = state.signUpStep - 1, error = null)
             else state
         }
     }

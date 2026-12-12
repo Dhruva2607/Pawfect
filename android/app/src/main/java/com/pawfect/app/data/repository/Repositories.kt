@@ -1,13 +1,36 @@
 package com.pawfect.app.data.repository
 
+import androidx.core.util.PatternsCompat
 import com.pawfect.app.data.model.*
 import com.pawfect.app.data.local.SessionManager
 import com.pawfect.app.data.remote.PawFectApiService
 import com.pawfect.app.data.remote.PawFectSseClient
 import kotlinx.coroutines.flow.Flow
+import org.json.JSONObject
+import retrofit2.HttpException
 import javax.inject.Inject
 import javax.inject.Named
 import javax.inject.Singleton
+
+fun isValidEmailAddress(email: String): Boolean =
+    PatternsCompat.EMAIL_ADDRESS.matcher(email.trim().lowercase()).matches()
+
+fun extractApiErrorMessage(error: Throwable, fallback: String): String {
+    if (error is HttpException) {
+        val raw = runCatching { error.response()?.errorBody()?.string() }.getOrNull()
+        if (!raw.isNullOrBlank()) {
+            val jsonDetail = runCatching { JSONObject(raw).optString("detail") }.getOrNull()
+            if (!jsonDetail.isNullOrBlank()) return jsonDetail
+            val regexDetail = Regex(""""detail"\s*:\s*"((?:[^"\\]|\\.)*)"""")
+                .find(raw)
+                ?.groupValues
+                ?.getOrNull(1)
+                ?.replace("\\\"", "\"")
+            if (!regexDetail.isNullOrBlank()) return regexDetail
+        }
+    }
+    return error.localizedMessage?.takeIf { !it.startsWith("HTTP ") } ?: fallback
+}
 
 val DEFAULT_SERVICE_DISTRICTS: List<String> = listOf(
     "Indiranagar",

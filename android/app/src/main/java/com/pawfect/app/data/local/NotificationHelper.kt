@@ -26,7 +26,9 @@ class NotificationHelper @Inject constructor(
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     fun notifyUnreadAdopterUpdates(notifications: List<NotificationDto>) {
-        val unread = notifications.filter { !it.read }
+        val unread = notifications.filter {
+            !it.read && it.title.contains("Approved", ignoreCase = true)
+        }
         if (unread.isEmpty()) return
 
         ensureChannel()

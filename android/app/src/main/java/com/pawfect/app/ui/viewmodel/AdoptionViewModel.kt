@@ -8,6 +8,8 @@ import com.pawfect.app.data.model.AdoptionStatusResponseDto
 import com.pawfect.app.data.model.PetDto
 import com.pawfect.app.data.repository.AdoptionRepository
 import com.pawfect.app.data.repository.PetRepository
+import com.pawfect.app.data.repository.extractApiErrorMessage
+import com.pawfect.app.data.repository.isValidEmailAddress
 import com.pawfect.app.ui.components.AdoptionStep
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -130,8 +132,13 @@ class AdoptionViewModel @Inject constructor(
             return
         }
         val session = sessionManager.currentSession()
-        if (applicantName.isBlank() || applicantEmail.isBlank()) {
+        val normalizedEmail = applicantEmail.trim().lowercase()
+        if (applicantName.isBlank() || normalizedEmail.isBlank()) {
             _uiState.update { it.copy(error = "Name and email are required to apply.") }
+            return
+        }
+        if (!isValidEmailAddress(normalizedEmail)) {
+            _uiState.update { it.copy(error = "Enter a valid email address.") }
             return
         }
         if (session == null) {
@@ -147,7 +154,7 @@ class AdoptionViewModel @Inject constructor(
                         userId = session.userId,
                         petId = petId,
                         applicantName = applicantName.trim(),
-                        applicantEmail = applicantEmail.trim(),
+                        applicantEmail = normalizedEmail,
                         applicantPhone = applicantPhone.trim().takeIf { it.isNotEmpty() },
                         housingDetails = housingDetails.trim(),
                         householdMembers = householdMembers.trim(),
@@ -181,7 +188,7 @@ class AdoptionViewModel @Inject constructor(
                     _uiState.update {
                         it.copy(
                             isLoading = false,
-                            error = e.localizedMessage ?: "Could not submit the application. Please try again."
+                            error = extractApiErrorMessage(e, "Could not submit the application. Please try again.")
                         )
                     }
                 }

@@ -114,16 +114,18 @@ fun PawFectMainScaffold(
             onLogout = {
                 onLogout()
                 authenticated = false
+                shelterAuthenticated = false
                 navController.navigate(NavRoute.Welcome.route) {
-                    popUpTo(navController.graph.startDestinationId) { inclusive = true }
+                    popUpTo(navController.graph.id) { inclusive = true }
                     launchSingleTop = true
                 }
             },
             onShelterLogout = {
                 onShelterLogout()
                 shelterAuthenticated = false
+                authenticated = false
                 navController.navigate(NavRoute.Welcome.route) {
-                    popUpTo(navController.graph.startDestinationId) { inclusive = true }
+                    popUpTo(navController.graph.id) { inclusive = true }
                     launchSingleTop = true
                 }
             }

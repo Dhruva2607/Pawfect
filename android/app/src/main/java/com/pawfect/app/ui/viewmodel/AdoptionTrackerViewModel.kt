@@ -56,7 +56,9 @@ class AdoptionTrackerViewModel @Inject constructor(
             _uiState.update { it.copy(isLoading = true, error = null) }
             try {
                 val applications = adoptionRepository.getMyApplications()
-                val notifications = runCatching { adoptionRepository.getNotifications() }.getOrDefault(emptyList())
+                val notifications = runCatching { adoptionRepository.getNotifications() }
+                    .getOrDefault(emptyList())
+                    .filter { it.title.contains("Approved", ignoreCase = true) }
                 notificationHelper.notifyUnreadAdopterUpdates(notifications)
                 _uiState.update {
                     it.copy(

@@ -205,6 +205,23 @@ def test_adopter_district_persisted_and_loaded_into_chat_constraints(monkeypatch
         uid = body["user_id"]
         token = body["token"]
 
+        # Duplicate email sign-up must be rejected with 409 Conflict
+        dup = client.post("/api/v1/users/auth/signup", json={
+            "email": "NEARBY@example.com",
+            "password": "Password123!",
+            "name": "Maya Two",
+        })
+        assert dup.status_code == 409
+        assert "already exists" in dup.json()["detail"].lower()
+
+        # Invalid email format must be rejected with 422
+        bad_email = client.post("/api/v1/users/auth/signup", json={
+            "email": "not-an-email",
+            "password": "Password123!",
+            "name": "Bad Email",
+        })
+        assert bad_email.status_code == 422
+
         upd = client.put(
             f"/api/v1/users/{uid}/profile",
             headers={"Authorization": f"Bearer {token}"},

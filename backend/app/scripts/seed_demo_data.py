@@ -867,28 +867,23 @@ def build_demo_applications_and_notifications(
             "seed_source": SEED_SOURCE,
         })
 
-        # 2) Adopter notification for every post-submission stage change
+        # 2) Adopter notification ONLY when stage is 'adopt' (approved)
         shelter_info = shelter_by_id.get(pet["shelter_id"], {})
         for h_idx, h in enumerate(history[1:], start=1):
             st = h["stage"].value if isinstance(h["stage"], AdoptionStage) else str(h["stage"])
+            if st != AdoptionStage.ADOPT.value:
+                continue
             note_txt = h.get("note")
             note_part = f" Note: {note_txt}" if note_txt else ""
-            if st == AdoptionStage.ADOPT.value:
-                s_name = shelter_info.get("name", "the shelter")
-                s_loc = ", ".join(p for p in [shelter_info.get("address"), shelter_info.get("district")] if p)
-                s_hrs = shelter_info.get("operating_hours", "")
-                s_phone = shelter_info.get("contact_phone", "")
-                n_title = f"Adoption Approved for {pet['name']}!"
-                n_msg = (
-                    f"Congratulations! Your adoption application for {pet['name']} has been approved by {s_name}. "
-                    f"Thank you for adopting! Visit {s_loc} ({s_hrs}) or call {s_phone}.{note_part}"
-                )
-            elif st == AdoptionStage.REVIEW.value:
-                n_title = f"Application in review for {pet['name']}"
-                n_msg = f"Your adoption application for {pet['name']} is now under review.{note_part}"
-            else:
-                n_title = f"Application update for {pet['name']}"
-                n_msg = f"Update on your adoption application for {pet['name']}: not selected.{note_part}"
+            s_name = shelter_info.get("name", "the shelter")
+            s_loc = ", ".join(p for p in [shelter_info.get("address"), shelter_info.get("district")] if p)
+            s_hrs = shelter_info.get("operating_hours", "")
+            s_phone = shelter_info.get("contact_phone", "")
+            n_title = f"Adoption Approved for {pet['name']}!"
+            n_msg = (
+                f"Congratulations! Your adoption application for {pet['name']} has been approved by {s_name}. "
+                f"Thank you for adopting! Visit {s_loc} ({s_hrs}) or call {s_phone}.{note_part}"
+            )
 
             notifs.append({
                 "_id": f"notif_demo_a_{app_counter:03d}_{h_idx}",
@@ -1002,12 +997,12 @@ def verify_dataset_integrity(
         for pid in u.get("saved_pets", []):
             assert pid in pet_map, f"User {u['_id']} saved missing pet {pid}"
 
-    # 4. Notifications 1-to-1 with apps & stage_history
-    expected_adopter_notifs = sum(max(0, len(a["stage_history"]) - 1) for a in apps)
+    # 4. Notifications 1-to-1 with apps (shelter) and adopt approvals (adopter)
+    expected_adopter_notifs = sum(1 for a in apps if a["stage_status"] == AdoptionStage.ADOPT.value)
     shelter_notifs = [n for n in notifs if n["recipient_role"] == "shelter"]
     adopter_notifs = [n for n in notifs if n["recipient_role"] == "adopter"]
     assert len(shelter_notifs) == len(apps), f"Shelter notifs ({len(shelter_notifs)}) != apps ({len(apps)})"
-    assert len(adopter_notifs) == expected_adopter_notifs, f"Adopter notifs ({len(adopter_notifs)}) != stage changes ({expected_adopter_notifs})"
+    assert len(adopter_notifs) == expected_adopter_notifs, f"Adopter notifs ({len(adopter_notifs)}) != adopt approvals ({expected_adopter_notifs})"
 
     for n in notifs:
         assert n["application_id"] in app_map, f"Notif {n['_id']} missing app"

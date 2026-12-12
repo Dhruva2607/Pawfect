@@ -9,6 +9,8 @@ import com.pawfect.app.data.model.UserProfileUpdateDto
 import com.pawfect.app.data.model.UserProfileDto
 import com.pawfect.app.data.repository.DEFAULT_SERVICE_DISTRICTS
 import com.pawfect.app.data.repository.PetRepository
+import com.pawfect.app.data.repository.extractApiErrorMessage
+import com.pawfect.app.data.repository.isValidEmailAddress
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -83,6 +85,11 @@ class ProfileViewModel @Inject constructor(
         district: String? = null
     ) {
         val userId = sessionManager.currentSession()?.userId ?: return
+        val normalizedEmail = email.trim().lowercase()
+        if (!isValidEmailAddress(normalizedEmail)) {
+            _uiState.update { it.copy(error = "Enter a valid email address.") }
+            return
+        }
         _uiState.update { it.copy(isSaving = true, error = null, message = null) }
         viewModelScope.launch {
             try {
@@ -90,7 +97,7 @@ class ProfileViewModel @Inject constructor(
                     userId,
                     UserProfileUpdateDto(
                         name = name.trim(),
-                        email = email.trim(),
+                        email = normalizedEmail,
                         housingType = housingType,
                         hasChildren = hasChildren,
                         hasOtherPets = hasOtherPets,
@@ -121,7 +128,7 @@ class ProfileViewModel @Inject constructor(
                 _uiState.update {
                     it.copy(
                         isSaving = false,
-                        error = error.localizedMessage ?: "Could not save your profile."
+                        error = extractApiErrorMessage(error, "Could not save your profile.")
                     )
                 }
             }

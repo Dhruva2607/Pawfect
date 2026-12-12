@@ -291,7 +291,7 @@ def test_stage_transitions_and_adopt_auto_declines_other_applicants(monkeypatch)
         )
         assert bad_jump.status_code == 422
 
-        # Valid: apply -> review
+        # Valid: apply -> review (must NOT send an adopter notification yet)
         rev = client.patch(
             f"/api/v1/shelters/me/applications/{app1}/stage",
             headers={"Authorization": f"Bearer {token_a}"},
@@ -300,6 +300,9 @@ def test_stage_transitions_and_adopt_auto_declines_other_applicants(monkeypatch)
         assert rev.status_code == 200
         assert rev.json()["stage_status"] == "review"
         assert rev.json()["shelter_note"] == "Meet & greet scheduled for Saturday"
+        assert client.get(
+            "/api/v1/notifications", headers=adopter_headers("user_priya")
+        ).json() == []
 
         # Valid: review -> adopt
         adopted = client.patch(
